@@ -65,6 +65,20 @@ const RATE_LIMITED = /rate limit exceeded/i;
  */
 const STATE_NOT_READY = /not found locally/i;
 
+/**
+ * A node whose own state store is broken answers too, also as a 200:
+ * "invalid cid: cid too short" on every state read. Seen live 2026-11-30 on
+ * vsc.techcoderx.com while api.okinoko.io served the same keys fine. A post
+ * page read "Not registered on-chain", showed no comments, and the banner said
+ * the node was not answering, because the browser had remembered that node and
+ * failover only looked for a dead one. The head-block probe in pickFastestNode
+ * cannot see this (the node still knows its height), so a node that faults is
+ * also kept out of the race for FAULT_QUARANTINE_MS.
+ */
+const NODE_FAULT = /invalid cid/i;
+const FAULT_QUARANTINE_MS = 10 * 60_000;
+const faultedAt = new Map<string, number>();
+
 const REMEMBER_KEY = "lc_magi_node";
 
 /** Remembered per browser, so a reload does not wait out a dead node again.
@@ -154,6 +168,8 @@ export async function pickFastestNode(opts: MagiFetchOptions = {}): Promise<stri
   // the connection, then time the next two and keep the better. Nine cheap
   // requests, at load and again every few minutes (chain.svelte.ts).
   const timed = await Promise.all(MAGI_NODES.map(async (url, i) => {
+    // Fast at the head block, broken at reading state: not a candidate.
+    if (Date.now() - (faultedAt.get(url) ?? -Infinity) < FAULT_QUARANTINE_MS) return null;
     try {
       await ask(url);                       // warm up; cost not counted
       // TWO measurements, keep the better. One sample let a single slow
@@ -246,6 +262,12 @@ export async function magiFetch(body: string, opts: MagiFetchOptions = {}): Prom
       if (STATE_NOT_READY.test(text) && !last) {
         lastCause = new Error("block not fetched yet");
         tried.push(`${url} (block not fetched yet)`);
+        continue;
+      }
+      if (NODE_FAULT.test(text) && !last) {
+        faultedAt.set(url, Date.now());
+        lastCause = new Error("node state store fault");
+        tried.push(`${url} (node fault)`);
         continue;
       }
       if (!custom && order[k] !== preferred) prefer(order[k] as number);

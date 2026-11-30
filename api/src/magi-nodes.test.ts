@@ -64,6 +64,22 @@ test("a node that has not fetched the block yet moves to the next node", async (
   assert.equal(await res.text(), '{"data":{}}');
 });
 
+test("a node with a broken state store moves to the next node and stays out of the race", async () => {
+  // The live shape, 2026-11-30, vsc.techcoderx.com: HTTP 200, GraphQL error.
+  const broken = '{"errors":[{"message":"invalid cid: cid too short"}],"data":{"getStateByKeys":null}}';
+  const bad = currentMagiNode();
+  const f = as(async (url) => (url === bad ? new Response(broken, { status: 200 }) : ok()));
+  const res = await magiFetch("{}", { fetch: f });
+  assert.equal(await res.text(), '{"data":{}}');
+  assert.notEqual(currentMagiNode(), bad, "the healthy node is remembered");
+  // The faulted node answers the head-block probe fastest, and is still skipped.
+  const fast = as(async (url) => {
+    if (url !== bad) await new Promise((r) => setTimeout(r, 20));
+    return ok();
+  });
+  assert.notEqual(await pickFastestNode({ fetch: fast }), bad);
+});
+
 test("a private node is used alone", async () => {
   const seen: string[] = [];
   const f = as(async (url) => { seen.push(url); throw new TypeError("down"); });
