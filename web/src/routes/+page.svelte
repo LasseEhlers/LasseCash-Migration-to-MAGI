@@ -16,7 +16,8 @@
   import { flip } from "svelte/animate";
   import { chain, client } from "$lib/chain.svelte.js";
   import { displayName, lc, shortDate, durationWords } from "$lib/format.js";
-  import { coverImage, excerpt } from "$lib/markdown.js";
+  import { coverImages, excerpt } from "$lib/markdown.js";
+  import { SvelteSet } from "svelte/reactivity";
   import Hbd from "$lib/Hbd.svelte";
   import PromotedBadge from "$lib/PromotedBadge.svelte";
   import VoteSlider from "$lib/VoteSlider.svelte";
@@ -325,8 +326,11 @@
   function href(p: PostMeta) {
     return postPath(p.author, p.permlink);
   }
+  /** Covers that failed to load in this browser. A card falls through to its
+   *  next candidate, and shows no box at all when none is left. */
+  const deadCovers = new SvelteSet<string>();
   function cover(p: PostMeta) {
-    return coverImage(p.body_excerpt ?? "");
+    return coverImages(p.body_excerpt ?? "").find((u) => !deadCovers.has(u)) ?? null;
   }
   function blurb(p: PostMeta) {
     return p.summary || excerpt(p.body_excerpt ?? "", 160);
@@ -421,7 +425,7 @@
                the same x. A strip of three rows is read as a column; one row
                indenting differently from its neighbours looks like a fault. -->
           <span class="hotthumb">
-            {#if img}<img src={img} alt="" loading="lazy" />{/if}
+            {#if img}<img src={img} alt="" loading="lazy" onerror={() => deadCovers.add(img)} />{/if}
           </span>
           <span class="who">@{post.author.replace(/^hive:/, "")}</span>
           <span class="t">{post.title}</span>
@@ -498,7 +502,7 @@
           <div class="link">
             {#if img}
               <div class="thumb">
-                <img src={img} alt="" loading="lazy" />
+                <img src={img} alt="" loading="lazy" onerror={() => deadCovers.add(img)} />
               </div>
             {/if}
             <div class="body">

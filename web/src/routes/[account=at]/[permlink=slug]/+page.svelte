@@ -22,7 +22,7 @@
   import { page } from "$app/state";
   import { chain, client } from "$lib/chain.svelte.js";
   import { displayName, durationWords, lc, shortDate } from "$lib/format.js";
-  import { renderMarkdown } from "$lib/markdown.js";
+  import { brokenImages, renderMarkdown } from "$lib/markdown.js";
   import Seo from "$lib/Seo.svelte";
   import Comments from "$lib/Comments.svelte";
   import Hbd from "$lib/Hbd.svelte";
@@ -232,7 +232,7 @@
           <!-- renderMarkdown escapes before emitting any tag. Same renderer on
                the server and in the browser, so what a crawler reads is byte
                for byte what a reader sees. -->
-          <div class="rendered">{@html rendered}</div>
+          <div class="rendered" use:brokenImages>{@html rendered}</div>
         {:else}
           <p class="unpublished">
             Registered on-chain, but the body was never published to the content

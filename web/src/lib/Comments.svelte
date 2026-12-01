@@ -30,7 +30,7 @@
   import { onMount } from "svelte";
   import { chain, client, wallet } from "$lib/chain.svelte.js";
   import { displayName, lc, shortDate } from "$lib/format.js";
-  import { renderMarkdown } from "$lib/markdown.js";
+  import { brokenImages, renderMarkdown } from "$lib/markdown.js";
   import { readGovernedValue } from "$lib/governance.js";
   import Hbd from "$lib/Hbd.svelte";
   import VoteSlider from "$lib/VoteSlider.svelte";
@@ -341,7 +341,7 @@
               <Hbd amount={view.pending_payout} />
             {/if}
           </div>
-          <div class="cbody rendered">{@html renderMarkdown(body)}</div>
+          <div class="cbody rendered" use:brokenImages>{@html renderMarkdown(body)}</div>
           <div class="cactions">
             {#if view.registered === false}
               <!-- NO VOTE ON A HIVE-ONLY REPLY.

@@ -59,24 +59,63 @@ export function youtubeId(url: string): string | null {
 }
 
 /**
- * The first image in a body, for use as a feed cover.
+ * Every usable cover in a body, best first: markdown images, then bare image
+ * URLs, then a YouTube thumbnail — a video post should not appear in the feed
+ * as a wall of text.
  *
- * Checks markdown images, then bare image URLs, then falls back to a YouTube
- * thumbnail — a video post should not appear in the feed as a wall of text.
+ * A LIST, because the first one can be dead. Found 2026-12-01 on @andy4475's
+ * reggae post: its only image lives on img.whaleshares.io, which answers 404
+ * now, and the card showed an empty frame with the browser's broken icon. The
+ * feed falls through to the next candidate and hides the box when none loads.
  */
-export function coverImage(body: string): string | null {
-  const md = body.match(new RegExp(String.raw`!\[[^\]]*\]\(` + DEST + String.raw`\)`));
-  if (md?.[1]) return safeUrl(unescapeDest(md[1]));
-
-  const bare = body.match(/https?:\/\/\S+\.(?:png|jpe?g|gif|webp|avif)(?:\?\S*)?/i);
-  if (bare?.[0]) return safeUrl(unescapeDest(bare[0]));
-
+export function coverImages(body: string): string[] {
+  const out: string[] = [];
+  const add = (u: string | null) => { if (u && !out.includes(u)) out.push(u); };
+  for (const m of body.matchAll(new RegExp(String.raw`!\[[^\]]*\]\(` + DEST + String.raw`\)`, "g"))) {
+    if (m[1]) add(safeUrl(unescapeDest(m[1])));
+  }
+  for (const m of body.matchAll(/https?:\/\/\S+\.(?:png|jpe?g|gif|webp|avif)(?:\?\S*)?/gi)) {
+    add(safeUrl(unescapeDest(m[0])));
+  }
   const yt = body.match(/\S*(?:youtube\.com|youtu\.be)\/\S+/);
   if (yt?.[0]) {
     const id = youtubeId(yt[0]);
-    if (id) return `https://img.youtube.com/vi/${id}/hqdefault.jpg`;
+    if (id) add(`https://img.youtube.com/vi/${id}/hqdefault.jpg`);
   }
-  return null;
+  return out;
+}
+
+/** The first image in a body, for use as a feed cover (og:image, the server). */
+export function coverImage(body: string): string | null {
+  return coverImages(body)[0] ?? null;
+}
+
+/**
+ * Inside a rendered post, an image that no longer loads is REPLACED by a small
+ * note naming the host that lost it. In a body the image is part of what the
+ * author wrote, so it is not silently dropped: the reader learns it existed,
+ * and that the old server is gone, not LasseCash. Use as an action on the
+ * element holding the rendered HTML. `error` does not bubble, so it is caught
+ * in the capture phase; images that failed before the listener existed are
+ * swept once on mount.
+ */
+export function brokenImages(node: HTMLElement) {
+  const replace = (img: HTMLImageElement) => {
+    let host = "";
+    try { host = new URL(img.src).host; } catch { /* keep blank */ }
+    const note = document.createElement("span");
+    note.className = "img-gone";
+    note.textContent = host ? `image no longer available (${host})` : "image no longer available";
+    img.replaceWith(note);
+  };
+  const onError = (e: Event) => {
+    if (e.target instanceof HTMLImageElement && node.contains(e.target)) replace(e.target);
+  };
+  node.addEventListener("error", onError, true);
+  for (const img of node.querySelectorAll("img")) {
+    if (img.complete && img.naturalWidth === 0 && img.src) replace(img);
+  }
+  return { destroy: () => node.removeEventListener("error", onError, true) };
 }
 
 /** Strip markup for a plain-text excerpt. */
