@@ -80,6 +80,17 @@ test("a node with a broken state store moves to the next node and stays out of t
   assert.notEqual(await pickFastestNode({ fetch: fast }), bad);
 });
 
+test("a fast node that is weeks behind loses the race to a current one", async () => {
+  // The live shape, 2026-12-01: techcoderx fast but 750,000 heights stale.
+  const stale = MAGI_NODES[2] as string;
+  const f = as(async (url) => {
+    const h = url === stale ? 111_380_504 : 112_129_846;
+    if (url !== stale) await new Promise((r) => setTimeout(r, 20));
+    return new Response(`{"data":{"localNodeInfo":{"last_processed_block":${h}}}}`, { status: 200 });
+  });
+  assert.notEqual(await pickFastestNode({ fetch: f }), stale);
+});
+
 test("a private node is used alone", async () => {
   const seen: string[] = [];
   const f = as(async (url) => { seen.push(url); throw new TypeError("down"); });

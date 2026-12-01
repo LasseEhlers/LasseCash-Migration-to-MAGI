@@ -147,8 +147,11 @@ export async function pickFastestNode(opts: MagiFetchOptions = {}): Promise<stri
         signal: ctrl.signal,
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const text = await res.text();
       // A rate-limited node answers fast and is useless — see RATE_LIMITED.
-      if (RATE_LIMITED.test(await res.text())) throw new Error("rate limited");
+      if (RATE_LIMITED.test(text)) throw new Error("rate limited");
+      const h = Number(/"last_processed_block"\s*:\s*(\d+)/.exec(text)?.[1]);
+      return Number.isFinite(h) ? h : undefined;
     } finally {
       clearTimeout(timer);
     }
@@ -171,7 +174,7 @@ export async function pickFastestNode(opts: MagiFetchOptions = {}): Promise<stri
     // Fast at the head block, broken at reading state: not a candidate.
     if (Date.now() - (faultedAt.get(url) ?? -Infinity) < FAULT_QUARANTINE_MS) return null;
     try {
-      await ask(url);                       // warm up; cost not counted
+      const height = await ask(url);        // warm up; cost not counted
       // TWO measurements, keep the better. One sample let a single slow
       // moment on the fast node hand a whole session to the slow one —
       // Lasse saw 2.5–3 s mints again on 2026-10-04 (okinoko 90–270 ms with
@@ -182,14 +185,27 @@ export async function pickFastestNode(opts: MagiFetchOptions = {}): Promise<stri
         await ask(url);
         best = Math.min(best, Date.now() - t0);
       }
-      return { i, ms: best };
+      return { i, ms: best, height };
     } catch {
       return null;                          // unreachable, rate-limited, refusing
     }
   }));
 
-  const best = timed
-    .filter((r): r is { i: number; ms: number } => r !== null)
+  // ⚠️ FAST IS WORTHLESS IF THE NODE IS WEEKS BEHIND. Seen live 2026-12-01:
+  // vsc.techcoderx.com answered quickly at height 111,380,504 while the chain
+  // was at 112,129,846 — 26 days stale. Every read returned the state of early
+  // November without an error: the feed showed every newer post as "not
+  // registered on-chain" and Trending lost its order. A node more than
+  // MAX_LAG_HEIGHTS behind the highest one is out of the race and quarantined.
+  const alive = timed.filter((r): r is { i: number; ms: number; height: number | undefined } => r !== null);
+  const top = Math.max(...alive.map((r) => r.height ?? 0));
+  const current = alive.filter((r) => {
+    if (r.height === undefined || top - r.height <= MAX_LAG_HEIGHTS) return true;
+    faultedAt.set(MAGI_NODES[r.i] as string, Date.now());
+    return false;
+  });
+  // The remembered node may be the stale one: move off it even if nothing is faster.
+  const best = current
     .sort((a, b) => a.ms - b.ms)[0];
   // Nothing answered: keep what we had. magiFetch still fails over on top.
   if (best) prefer(best.i);
@@ -200,6 +216,9 @@ export async function pickFastestNode(opts: MagiFetchOptions = {}): Promise<stri
  *  and a node that cannot answer the cheapest query quickly is not the one to
  *  send a mint through. */
 const PROBE_MS = 3_000;
+
+/** 200 heights = 10 minutes. A healthy node is a block or two behind at most. */
+const MAX_LAG_HEIGHTS = 200;
 
 export interface MagiFetchOptions {
   /** A configured node. A known public node joins the failover list; any
