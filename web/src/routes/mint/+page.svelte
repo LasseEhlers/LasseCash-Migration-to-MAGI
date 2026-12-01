@@ -274,6 +274,7 @@
       {#if me}
         <div class="sub locklen">
           locked for <b>{durationWords(durSaved * Number(constants().heightsPerDay))}</b>
+          <span class="dim">· ends ~{shortDate(new Date(Date.now() + durSaved * 86_400_000).toISOString())}</span>
           <button class="linky" onclick={openDuration}>
             {durOpen ? "close" : "change"}
           </button>
