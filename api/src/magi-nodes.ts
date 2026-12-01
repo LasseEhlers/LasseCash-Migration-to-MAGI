@@ -78,6 +78,9 @@ const STATE_NOT_READY = /not found locally/i;
 const NODE_FAULT = /invalid cid/i;
 const FAULT_QUARANTINE_MS = 10 * 60_000;
 const faultedAt = new Map<string, number>();
+function quarantined(i: number): boolean {
+  return Date.now() - (faultedAt.get(MAGI_NODES[i] as string) ?? -Infinity) < FAULT_QUARANTINE_MS;
+}
 
 const REMEMBER_KEY = "lc_magi_node";
 
@@ -171,8 +174,6 @@ export async function pickFastestNode(opts: MagiFetchOptions = {}): Promise<stri
   // the connection, then time the next two and keep the better. Nine cheap
   // requests, at load and again every few minutes (chain.svelte.ts).
   const timed = await Promise.all(MAGI_NODES.map(async (url, i) => {
-    // Fast at the head block, broken at reading state: not a candidate.
-    if (Date.now() - (faultedAt.get(url) ?? -Infinity) < FAULT_QUARANTINE_MS) return null;
     try {
       const height = await ask(url);        // warm up; cost not counted
       // TWO measurements, keep the better. One sample let a single slow
@@ -199,10 +200,15 @@ export async function pickFastestNode(opts: MagiFetchOptions = {}): Promise<stri
   // MAX_LAG_HEIGHTS behind the highest one is out of the race and quarantined.
   const alive = timed.filter((r): r is { i: number; ms: number; height: number | undefined } => r !== null);
   const top = Math.max(...alive.map((r) => r.height ?? 0));
+  // Every node is still measured, so a stale one is RE-quarantined on each
+  // probe and never slips back in when its quarantine lapses between probes.
   const current = alive.filter((r) => {
-    if (r.height === undefined || top - r.height <= MAX_LAG_HEIGHTS) return true;
-    faultedAt.set(MAGI_NODES[r.i] as string, Date.now());
-    return false;
+    if (r.height !== undefined && top - r.height > MAX_LAG_HEIGHTS) {
+      faultedAt.set(MAGI_NODES[r.i] as string, Date.now());
+      return false;
+    }
+    // Fast at the head block, broken at reading state: not a candidate either.
+    return !quarantined(r.i);
   });
   // The remembered node may be the stale one: move off it even if nothing is faster.
   const best = current
@@ -247,7 +253,13 @@ export async function magiFetch(body: string, opts: MagiFetchOptions = {}): Prom
   const custom = opts.url !== undefined && !MAGI_NODES.includes(opts.url);
   const order = custom
     ? [opts.url as string]
-    : MAGI_NODES.map((_, i) => (preferred + i) % MAGI_NODES.length);
+    : MAGI_NODES.map((_, i) => (preferred + i) % MAGI_NODES.length)
+        // A quarantined node (stale or faulting, see pickFastestNode) goes to
+        // the END: failover must not hop from a slow-but-current node onto
+        // one that is weeks behind and then remember it. Seen live 2026-12-01:
+        // after the height check shipped, one timeout on the current node
+        // moved the feed straight back onto the stale one.
+        .sort((a, b) => Number(quarantined(a)) - Number(quarantined(b)));
 
   const tried: string[] = [];
   let lastCause: unknown;
@@ -289,7 +301,7 @@ export async function magiFetch(body: string, opts: MagiFetchOptions = {}): Prom
         tried.push(`${url} (node fault)`);
         continue;
       }
-      if (!custom && order[k] !== preferred) prefer(order[k] as number);
+      if (!custom && order[k] !== preferred && !quarantined(order[k] as number)) prefer(order[k] as number);
       return new Response(text, { status: res.status, headers: res.headers });
     } catch (cause) {
       lastCause = cause;
