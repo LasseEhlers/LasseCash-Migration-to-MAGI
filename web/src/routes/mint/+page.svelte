@@ -1,7 +1,7 @@
 <script lang="ts">
   /** Mint — the dashboard. */
   import { chain, client } from "$lib/chain.svelte.js";
-  import { displayName, lc, lcShort, durationWords } from "$lib/format.js";
+  import { displayName, lc, lcShort, durationWords, shortDate } from "$lib/format.js";
   import ClaimMigration from "$lib/ClaimMigration.svelte";
   import MintForm from "$lib/MintForm.svelte";
   import MintCard from "$lib/MintCard.svelte";
@@ -286,7 +286,8 @@
                  are never mistaken for each other. -->
             <input type="range" min="1" max="1095" step="1" bind:value={durDays} />
             <div class="durrow">
-              <span class="mono">{durDays} days</span>
+              <span class="mono">{durDays} days
+                <span class="enddate dim">· ends {shortDate(new Date(Date.now() + durDays * 86_400_000).toISOString())} if settled today</span></span>
               <button class="ghost small" onclick={saveDuration}
                       disabled={chain.busy || durSaving || durDays === durSaved}>
                 {durSaving ? "Saving…" : "Save"}
@@ -498,6 +499,7 @@
            color: var(--gold); text-decoration: underline; cursor: pointer; }
   .durbox { margin-top: 0.6rem; padding-top: 0.6rem; border-top: 1px solid var(--line); }
   .durbox input[type="range"] { width: 100%; }
+  .enddate { font-size: 0.78em; margin-left: 0.4em; }
   .durrow { display: flex; align-items: center; justify-content: space-between;
             gap: 0.5rem; margin-top: 0.3rem; }
   .durnote { font-size: var(--t-micro); line-height: 1.5; margin: 0.45rem 0 0; }
