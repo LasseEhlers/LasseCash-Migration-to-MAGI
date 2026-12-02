@@ -76,8 +76,17 @@
    * for RC), this is the way to do it by hand. It signs for the user's own
    * account; the call is permissionless but pays only that account.
    */
+  // ITS OWN FLAG, not chain.busy. chain.busy is true for ANY transaction, so
+  // saving a new duration showed "Settling…" on this button — and on 1-2 Dec
+  // read as a settle that went through while only set_duration was signed.
+  let settling = $state(false);
   async function settleNow() {
-    settleError = await chain.submit(() => client.settlePending());
+    settling = true;
+    try {
+      settleError = await chain.submit(() => client.settlePending());
+    } finally {
+      settling = false;
+    }
   }
 
   /**
@@ -267,7 +276,7 @@
         <!-- The most common thing this tile is used for, so a real button: a
              text link next to "change" read as a setting. -->
         <button class="small settlebtn" onclick={settleNow} disabled={chain.busy}>
-          {chain.busy ? "Settling…" : "Settle now → mint it"}
+          {settling ? "Settling…" : chain.busy ? "Wait — another transaction is running" : "Settle now → mint it"}
         </button>
         {#if settleError}<div class="sub" style="color: var(--red, #ff5a5f)">{settleError}</div>{/if}
       {/if}
