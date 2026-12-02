@@ -336,8 +336,13 @@
     return p.summary || excerpt(p.body_excerpt ?? "", 160);
   }
 
+  /** Posts whose Settle payout found them already paid (often by a side call
+   *  on a vote). Nothing was signed, so no red error — a quiet line instead. */
+  const alreadySettled = new SvelteSet<string>();
   async function payout(p: PostMeta) {
-    error = await chain.submit(() => client.payout(p.author, p.permlink));
+    const r = await chain.submit(() => client.payout(p.author, p.permlink));
+    if (r && /already paid out/i.test(r)) { alreadySettled.add(p.author + "/" + p.permlink); error = null; }
+    else error = r;
     await load();
   }
 </script>
@@ -571,7 +576,7 @@
             {:else if money.paid_out}
               <!-- Nothing to click here. The chain queues what each curator
                    is owed; their votes and the Mint page's settle drain it. See CLAUDE.md, curation queue. -->
-              <span class="auto dim">curators paid with their next vote</span>
+              <span class="auto dim">{alreadySettled.has(post.author + "/" + post.permlink) ? "already settled by another transaction · nothing signed" : "curators paid with their next vote"}</span>
             {:else if money.payable}
               <button class="small" onclick={() => payout(post)} disabled={chain.busy}>
                 Settle payout

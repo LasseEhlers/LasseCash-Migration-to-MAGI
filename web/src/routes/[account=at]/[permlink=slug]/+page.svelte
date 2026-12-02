@@ -151,9 +151,15 @@
     ...(a.tags.length ? { keywords: a.tags.join(", ") } : {}),
   });
 
+  /** Set when Settle payout found the post already paid — usually by a side
+   *  call riding on someone's vote. Nothing was signed; say so beside the
+   *  button's old place instead of a red refusal further down the page. */
+  let alreadySettled = $state(false);
   async function payout() {
     if (!post) return;
-    error = await chain.submit(() => client.payout(post!.author, post!.permlink));
+    const r = await chain.submit(() => client.payout(post!.author, post!.permlink));
+    if (r && /already paid out/i.test(r)) { alreadySettled = true; error = null; }
+    else error = r;
     await load();
   }
 
@@ -346,6 +352,7 @@
             {:else if post.paid_out}
               <p class="auto">
                 <strong class="green">Settled.</strong>
+                {#if alreadySettled}<span class="dim">Another transaction paid it out first, so there was nothing to sign and nothing was spent.</span>{/if}
                 The chain remembers what each curator is owed, so nobody has to
                 claim anything: each share is paid with that curator's next vote,
                 post or comment, or when they next visit in a new month. Anything
