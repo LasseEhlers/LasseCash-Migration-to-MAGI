@@ -302,7 +302,18 @@ class ChainStore {
     try {
       const before = JSON.stringify(this.me);
       const hbdBefore = this.me?.hbd;
-      const res = await fn();
+      let res: { ok: boolean; msg: string; txId?: string };
+      try {
+        res = await fn();
+      } catch (e) {
+        // NEVER A SILENT CLICK. Something below threw instead of returning a
+        // refusal; before 2026-12-02 that left the button back at rest with
+        // no word on screen. Nothing reached the wallet if we are here
+        // before a txId existed, so say so.
+        await this.refresh().catch(() => {});
+        const m = e instanceof Error ? e.message : String(e);
+        return `Not sent — nothing was spent. (${m || "unknown error"})`;
+      }
       if (!res.ok) {
         await this.refresh();
         // Contract messages carry RAW BASE UNITS and are diagnostic. Surface
@@ -354,6 +365,16 @@ class ChainStore {
       await this.refresh();
       if (verdict.status === "FAILED") {
         return chainRefusal(verdict.error);
+      }
+      if (verdict.status === "UNKNOWN") {
+        // SIGNED BUT NEVER SEEN — 2026-12-02. Keychain signed a settle for
+        // @lasseehlers, the banner counted, and the transaction never reached
+        // a Hive block, so MAGI never saw it. After four minutes it has
+        // has almost certainly expired and nothing was spent. "Still waiting"
+        // promised a landing that could not happen. Not "press again" outright:
+        // for a swap a late landing plus a retry would be two swaps.
+        console.warn("transaction never reached MAGI:", txId);
+        return "MAGI has not seen this transaction after four minutes — it most likely never made it into a Hive block, and then nothing was spent. Check your wallet history before pressing again.";
       }
       if (verdict.status !== "CONFIRMED") {
         return "Still waiting for MAGI to include this transaction — the figures update when it lands.";
