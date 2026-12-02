@@ -48,12 +48,18 @@
    *  from the rounded weight instead, a same-weight re-vote left a residue of
    *  a few base units and reported "adds 0.0000" rather than "no change". */
   let myRsharesOnPost = $state(0);
+  /** Whether the chain holds a vote from you on this post AT ALL. Separate
+   *  from myWeight: the weight is read back through your CURRENT shares, so
+   *  after a mint or a claim it can fall outside 1..100 and read as null while
+   *  the vote itself is still there. The button label must not lie about that. */
+  let iVoted = $state(false);
   $effect(() => {
     const who = chain.account;
-    if (!who || !post.registered) { myWeight = null; return; }
+    if (!who || !post.registered) { myWeight = null; iVoted = false; return; }
     void client.postVotes(post.author, post.permlink)
       .then((vs) => {
         const mine = vs.find((v) => v.voter === who);
+        iVoted = !!mine;
         if (!mine || !me) { myWeight = null; myRsharesOnPost = 0; return; }
         myRsharesOnPost = Number(mine.rshares) || 0;
         // rshares = shares x powerSpent, and a 100% vote spends a tenth of the
@@ -67,7 +73,7 @@
         const w = full > 0 ? Math.round((Number(mine.rshares) / full) * 100) : 0;
         myWeight = w >= 1 && w <= 100 ? w : null;
       })
-      .catch(() => { myWeight = null; myRsharesOnPost = 0; });
+      .catch(() => { myWeight = null; myRsharesOnPost = 0; iVoted = false; });
   });
   // Opening the panel adopts your existing vote, not your habit.
   $effect(() => { if (open && myWeight !== null) weight = myWeight; });
@@ -206,7 +212,7 @@
   async function remove() {
     error = null;
     error = await chain.submit(() => client.unvote(post.author, post.permlink));
-    if (!error) { myWeight = null; myRsharesOnPost = 0; open = false; onvoted?.(); }
+    if (!error) { myWeight = null; myRsharesOnPost = 0; iVoted = false; open = false; onvoted?.(); }
   }
 
   async function cast() {
@@ -214,6 +220,7 @@
     error = await chain.submit(() => client.vote(post.author, post.permlink, weight));
     if (!error) {
       try { localStorage.setItem(WEIGHT_KEY, String(weight)); } catch { /* fine */ }
+      iVoted = true; myWeight = weight;
       open = false; onvoted?.();
     }
   }
@@ -221,7 +228,9 @@
 
 {#if !open}
   <button class="ghost small" onclick={() => (open = true)} disabled={!chain.account}>
-    {chain.account ? "Vote" : "Sign in to vote"}
+    <!-- A post you voted still offers the button — a re-vote REPLACES the
+         weight — but plain "Vote" read as "your vote did not register". -->
+    {!chain.account ? "Sign in to vote" : iVoted ? (myWeight !== null ? `Change vote · ${myWeight}%` : "Change vote") : "Vote"}
   </button>
 {:else}
   <div class="voter">
