@@ -1258,7 +1258,7 @@ export class AiohaSigner implements Signer {
       [this.wallet.articleOp(input)],
       { action: "post", payload, rcLimit, intents: [] },
       this.contractId,
-      await this.sizedSideCalls(input.sideCalls),
+      await this.sizedSideCalls(input.sideCalls, rcLimit),
     );
   }
 
@@ -1273,6 +1273,7 @@ export class AiohaSigner implements Signer {
    */
   private async sizedSideCalls(
     sideCalls: { entrypoint: string; args: string }[] | undefined,
+    mainRcLimit: number,
   ): Promise<{ action: string; payload: string; rcLimit: number; intents: unknown[] }[]> {
     const out: { action: string; payload: string; rcLimit: number; intents: unknown[] }[] = [];
     const room = Math.min(MaxSideCalls, HiveCustomJsonPerBlock - 1);
@@ -1280,7 +1281,32 @@ export class AiohaSigner implements Signer {
       const lim = await this.sizeRc(sc.entrypoint, sc.args, [], AiohaSigner.RC_LIMITS[sc.entrypoint] ?? this.rcLimit);
       if (typeof lim === "number") out.push({ action: sc.entrypoint, payload: sc.args, rcLimit: lim, intents: [] });
     }
-    return out;
+    return AiohaSigner.fitSideCalls(out, mainRcLimit, await this.wallet.availableRc(this.account));
+  }
+
+  /**
+   * Keep only the settlements the meter can still pay for AFTER everything
+   * ahead of them in the same transaction.
+   *
+   * ⚠️ FOUND LIVE 2026-12-03 (@andy4475, tx c7f65117…): every call is sized
+   * against the WHOLE meter on its own, so a vote and two riding payouts each
+   * asked for 5,390 — his entire meter. The vote spent part of it, the first
+   * payout died "cost limit exceeded", and the failure took the USER'S OWN
+   * VOTE down with it. A settlement was never the user's call and must never
+   * block theirs, so it rides only where the remaining meter covers its full
+   * limit; otherwise it waits for a later press. An unreadable meter keeps
+   * the old behaviour (nothing to budget against).
+   */
+  static fitSideCalls<T extends { rcLimit: number }>(side: T[], usedAhead: number, avail: number | null): T[] {
+    if (avail === null) return side;
+    let left = Math.trunc(avail) - usedAhead;
+    const kept: T[] = [];
+    for (const sc of side) {
+      if (sc.rcLimit > left) break; // keep order: a later one never jumps an earlier one
+      kept.push(sc);
+      left -= sc.rcLimit;
+    }
+    return kept;
   }
   /** Reply + registration in ONE signed transaction. */
   async commentAndRegister(input: {
@@ -1296,7 +1322,7 @@ export class AiohaSigner implements Signer {
       [this.wallet.replyOp(input)],
       { action: "comment", payload, rcLimit, intents: [] },
       this.contractId,
-      await this.sizedSideCalls(input.sideCalls),
+      await this.sizedSideCalls(input.sideCalls, rcLimit),
     );
   }
 
@@ -1765,11 +1791,16 @@ export class AiohaSigner implements Signer {
     // Side calls (settlements riding along) go in the same transaction, sized
     // above with everything else; one that would be refused is dropped — it
     // was never the user's call, so it must never block theirs.
-    const side: { action: string; payload: string; rcLimit: number; intents: unknown[] }[] = [];
+    const sized: { action: string; payload: string; rcLimit: number; intents: unknown[] }[] = [];
     for (const [i, sc] of sideWanted.entries()) {
       const lim = sideLimits[i];
-      if (typeof lim === "number") side.push({ action: sc.entrypoint, payload: sc.args, rcLimit: lim, intents: [] });
+      if (typeof lim === "number") sized.push({ action: sc.entrypoint, payload: sc.args, rcLimit: lim, intents: [] });
     }
+    // Budgeted against what the slices and the user's own call leave of the
+    // meter (see fitSideCalls) — the reading is the one cached for this click.
+    const usedAhead = rcLimit + pre.reduce((n, c) => n + c.rcLimit, 0);
+    const side = sized.length === 0 ? sized
+      : AiohaSigner.fitSideCalls(sized, usedAhead, await this.wallet.availableRc(this.account));
     // A LasseCash vote is ALSO a Hive vote at the same weight, in the same
     // transaction — Lasse 2026-08-22: "for consistency", this is how the
     // Hive-Engine tribe behaved (the Hive vote WAS the vote; Scot read it).

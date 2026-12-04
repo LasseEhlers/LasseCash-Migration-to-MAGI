@@ -227,3 +227,18 @@ test("a call that fits the capacity still offers waiting as the free way out", (
   assert.match(buy.msg, /Add ~0\.64 HBD/);
   assert.doesNotMatch(AiohaSigner.rcRefusal(5_000, 100, null).msg, /what you pay/);
 });
+
+test("riding payouts never take the user's own call down (@andy4475, 2026-12-03)", () => {
+  const p = (rcLimit: number) => ({ rcLimit });
+  // The live failure: a vote clamped to the whole 5,390 meter, two payouts
+  // each ALSO asking for 5,390. Budgeted, neither payout fits after the vote.
+  assert.deepEqual(AiohaSigner.fitSideCalls([p(5_390), p(5_390)], 5_390, 5_390), []);
+  // A full meter carries both.
+  assert.equal(AiohaSigner.fitSideCalls([p(4_000), p(4_000)], 7_000, 20_000).length, 2);
+  // Room for one: the first is kept, the second waits for a later press.
+  assert.deepEqual(AiohaSigner.fitSideCalls([p(4_000), p(4_000)], 7_000, 12_000), [p(4_000)]);
+  // Order holds: a smaller later one never jumps an earlier one that did not fit.
+  assert.deepEqual(AiohaSigner.fitSideCalls([p(6_000), p(1_000)], 7_000, 12_000), []);
+  // An unreadable meter keeps the old behaviour.
+  assert.equal(AiohaSigner.fitSideCalls([p(4_000)], 7_000, null).length, 1);
+});
