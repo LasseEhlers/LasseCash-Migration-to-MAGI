@@ -67,7 +67,7 @@ function toContent(post: HiveContent | null | undefined): Content | null {
 }
 import type {
   AccountView, ChainInfo, Content, GovernanceMember, LiquidityQuote, MintQuote,
-  PostMeta, PostVote, PostView, PublishResult, ResourceCredits, SwapDirection,
+  CommentMeta, PostMeta, PostVote, PostView, PublishResult, ResourceCredits, SwapDirection,
   SwapQuote,
 } from "./types.js";
 
@@ -908,6 +908,40 @@ export class MagiBackend implements Backend {
       tags: null,
       registered: true,
     };
+  }
+
+  /**
+   * The registered replies under a post, content only — for the server-
+   * rendered page, so crawlers read the conversation (Lasse 2026-12-04: a
+   * comment that Google never sees helps nobody find LasseCash).
+   *
+   * CHEAP BY DESIGN, because a Worker page view may make only 50 outgoing
+   * requests: ONE `bridge.get_discussion` returns the whole Hive thread, ONE
+   * state read says which of those replies are registered with the contract.
+   * No history walk, no engine. Hive-only replies are not included: whether
+   * one shows depends on the comment threshold, which needs the engine, and
+   * the engine never runs server-side. Registration already passed that gate.
+   */
+  async commentsMeta(author: string, permlink: string): Promise<CommentMeta[]> {
+    type Row = {
+      author: string; permlink: string; body: string; created: string;
+      parent_author: string; parent_permlink: string; depth: number;
+    };
+    const thread = await this.#hiveRpc<Record<string, Row>>(
+      "bridge.get_discussion", { author: author.replace(/^hive:/, ""), permlink });
+    const replies = Object.values(thread ?? {}).filter((r) => r.depth > 0).slice(0, 200);
+    if (replies.length === 0) return [];
+    const keyOf = (r: Row) => `post_${qualified(r.author)}_${r.permlink}`;
+    const records = await this.state(replies.map(keyOf));
+    return replies
+      // A registered REPLY: a record exists and field 9 names its parent.
+      .filter((r) => { const f = (records[keyOf(r)] ?? "").split("|"); return f.length >= 6 && !!f[9]; })
+      .map((r) => ({
+        author: qualified(r.author), permlink: r.permlink,
+        parent_author: qualified(r.parent_author), parent_permlink: r.parent_permlink,
+        created: r.created ? `${r.created}Z` : "", body: r.body ?? "",
+      }))
+      .sort((a, b) => a.created.localeCompare(b.created));
   }
 
   async posts(limit = 50): Promise<PostView[]> {

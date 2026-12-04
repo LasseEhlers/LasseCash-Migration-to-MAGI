@@ -11,7 +11,7 @@
  * goes stale in sixty seconds except the article, which does not change.
  */
 import type { PageServerLoad } from "./$types";
-import { getArticle, CONTENT_CACHE } from "$lib/server/content.js";
+import { getArticle, getCommentsMeta, CONTENT_CACHE } from "$lib/server/content.js";
 
 export const load: PageServerLoad = async ({ params, setHeaders }) => {
   // The URL carries the DISPLAY name; the chain uses the qualified address.
@@ -20,8 +20,14 @@ export const load: PageServerLoad = async ({ params, setHeaders }) => {
   const raw = decodeURIComponent(params.account).replace(/^@/, "");
   const author = raw.includes(":") ? raw : `hive:${raw}`;
 
-  const article = await getArticle(author, decodeURIComponent(params.permlink));
+  const permlink = decodeURIComponent(params.permlink);
+  // Side by side: the comments never add to the article's own wait, and they
+  // give up after two seconds rather than hold the page (getCommentsMeta).
+  const [article, comments] = await Promise.all([
+    getArticle(author, permlink),
+    getCommentsMeta(author, permlink),
+  ]);
 
   setHeaders({ "cache-control": CONTENT_CACHE });
-  return { article };
+  return { article, comments };
 };

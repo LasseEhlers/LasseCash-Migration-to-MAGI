@@ -55,6 +55,10 @@
       loadingMoney = false;
     }
   }
+  /** False on the server and the first client render, so the crawler copy
+   *  of the comments hydrates cleanly and then gives way to the live list. */
+  let mounted = $state(false);
+  onMount(() => { mounted = true; });
   onMount(load);
 
   const height = $derived(chain.info?.height ?? 0);
@@ -394,6 +398,23 @@
     <!-- Comments hang off the CHAIN half, not the server-rendered article: a
          reply's pending reward moves every block and must never be baked into
          cached HTML. A registered post with no replies still renders the box. -->
+    {#if !mounted && data.comments?.length}
+      <!-- FOR CRAWLERS: the registered replies, content only, in the HTML.
+           Replaced by the live <Comments> the moment the page mounts, so a
+           reader never sees both; no money figures, so the 60 s cache is
+           safe (see +page.server.ts). -->
+      <section class="panel ssr-comments">
+        <h2>Comments</h2>
+        {#each data.comments as c (c.author + "/" + c.permlink)}
+          <article>
+            <p class="dim"><a href={`/${displayName(c.author)}`}>{displayName(c.author)}</a>
+              {#if c.parent_author !== a.author}→ {displayName(c.parent_author)}{/if}
+              · <time datetime={c.created}>{shortDate(c.created)}</time></p>
+            <div class="rendered">{@html renderMarkdown(c.body)}</div>
+          </article>
+        {/each}
+      </section>
+    {/if}
     {#if post && post.registered && !post.parent_permlink}
       <Comments {post} />
     {:else if post && !post.registered && !post.parent_permlink}

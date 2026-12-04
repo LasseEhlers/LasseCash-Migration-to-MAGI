@@ -10,7 +10,7 @@
  */
 import type {
   AccountView, ChainInfo, Content, GovernanceMember, LiquidityQuote, MintQuote,
-  PostMeta, PostVote, PostView, PublishResult, ResourceCredits, SwapDirection,
+  CommentMeta, PostMeta, PostVote, PostView, PublishResult, ResourceCredits, SwapDirection,
   SwapQuote, TxResult, TxStatus,
 } from "./types.js";
 
@@ -286,6 +286,14 @@ export interface Backend {
    * crawler gives up after a few seconds.
    */
   postMeta?(author: string, permlink: string): Promise<PostMeta | null>;
+  /**
+   * The REGISTERED replies under a post, content only, for the server-rendered
+   * page (crawlers). Optional and cheap by contract: one Hive call for the
+   * thread plus one state read. Hive-only replies are left out on purpose —
+   * whether one shows depends on the threshold, which needs the engine, and
+   * the engine does not run server-side.
+   */
+  commentsMeta?(author: string, permlink: string): Promise<CommentMeta[]>;
   /**
    * Who voted on a post, and with what weight.
    *

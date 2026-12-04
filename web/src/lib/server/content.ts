@@ -26,7 +26,7 @@
 import { DevBackend } from "$api/dev-backend.js";
 import { MagiBackend } from "$api/magi-backend.js";
 import type { Backend } from "$api/backend.js";
-import type { Content, PostMeta } from "$api/types.js";
+import type { CommentMeta, Content, PostMeta } from "$api/types.js";
 import { isCrossRequestError } from "$api/shared-promise.js";
 import { coverImage, excerpt } from "$lib/markdown.js";
 import { bareName, postPath, postUrl } from "$lib/site.js";
@@ -357,3 +357,18 @@ export const OUTDATED_POSTS: Record<string, string> = {
     "OUTDATED in part: the claim window runs until 29 March 2027, and the key burn has no date",
 };
 
+/**
+ * The registered replies under a post, content only, for the server-rendered
+ * page — so a crawler reads the conversation, not just the article.
+ *
+ * BOUNDED IN TIME as well as in requests: a slow Hive node must never hold a
+ * post page back (X's card crawler gives up after a few seconds and the share
+ * loses its thumbnail). Late or failed means no comments in the HTML; the
+ * browser still loads them in full as before.
+ */
+export async function getCommentsMeta(author: string, permlink: string, waitMs = 2_000): Promise<CommentMeta[]> {
+  const b = chain();
+  if (!b.commentsMeta) return [];
+  const late = new Promise<CommentMeta[]>((res) => setTimeout(() => res([]), waitMs));
+  return Promise.race([b.commentsMeta(author, permlink).catch(() => [] as CommentMeta[]), late]);
+}

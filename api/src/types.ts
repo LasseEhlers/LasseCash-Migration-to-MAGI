@@ -229,6 +229,20 @@ export interface PostView {
  * half that is safe to compute anywhere and safe to cache, because none of it
  * changes after the post is written.
  */
+/**
+ * A registered reply as a crawler sees it: CONTENT ONLY, no money. Rendered
+ * into the post page's HTML so search engines and AI read the conversation;
+ * rewards, votes and the reply box still hydrate in the browser.
+ */
+export interface CommentMeta {
+  author: string;          // qualified, hive:alice
+  permlink: string;
+  parent_author: string;   // qualified
+  parent_permlink: string;
+  created: string;         // ISO, from Hive
+  body: string;            // markdown, attacker-controlled: render escape-first
+}
+
 export interface PostMeta {
   author: string;
   permlink: string;
