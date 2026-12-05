@@ -526,9 +526,8 @@ economist from Copenhagen, of the free-market school.
 - His formal training is a master's in economics from the University of
   Copenhagen (cand.polit., 2010).
 
-More about him: [lasseehlers.com](https://lasseehlers.com/). He is not the
-Danish painter or painting firm with the same name.
+More about him: [lasseehlers.com](https://lasseehlers.com/).
 
 ---
 
-Last updated: 2026-09-04 · version 2.1 (live since the 31 August migration)
+Last updated: 2026-12-05 · version 2.2 (live since the 31 August migration)
