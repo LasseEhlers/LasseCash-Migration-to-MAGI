@@ -342,6 +342,13 @@ export interface Backend {
     signer?: Signer;
   }): Promise<PublishResult>;
   /**
+   * ONE registered post's money view, straight from its record — what a post
+   * page needs, without assembling the whole feed. Null when no record exists
+   * (unregistered, or a parentless vote-registered reply): the caller falls
+   * back to `posts()`, which also knows tagged-but-unregistered posts.
+   */
+  postView?(author: string, permlink: string): Promise<PostView | null>;
+  /**
    * Edit one of your own REPLIES — the text only. Hive op, no contract call,
    * no credits; window, payout mode and rshares stay frozen.
    */

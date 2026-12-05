@@ -259,6 +259,18 @@ export class LasseCashClient {
     return this.backend.editComment({ ...input, signer, sender: signer.account });
   }
 
+  /**
+   * One post's money view. Direct record read when the backend can do it;
+   * otherwise (or for a post not registered yet) the post is found in the
+   * feed exactly as before.
+   */
+  async postView(author: string, permlink: string): Promise<PostView | null> {
+    const direct = await this.backend.postView?.(author, permlink).catch(() => null);
+    if (direct) { this.notePayable([direct]); return direct; }
+    const posts = await this.posts(200);
+    return posts.find((p) => p.author === author && p.permlink === permlink) ?? null;
+  }
+
   /** The signed-in account's view. */
   me(): Promise<AccountView> {
     return this.backend.account(this.#requireSigner().account);

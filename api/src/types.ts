@@ -183,6 +183,9 @@ export interface PostView {
   summary: string;
   /** The opening of the article — enough for a cover image and a preview. */
   body_excerpt: string;
+  /** The FULL body, when the backend already has it (a comment thread read
+   *  in one request). Absent means "fetch it from the content layer". */
+  body?: string;
   tags: string[] | null;
   votes: number;
   paid_out: boolean;

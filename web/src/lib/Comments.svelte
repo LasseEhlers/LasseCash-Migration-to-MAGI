@@ -172,14 +172,16 @@
       // Bodies live on the CONTENT layer, exactly like an article's. Fetched in
       // parallel because a comment list is small; the excerpt on the view is
       // capped and would silently truncate a long reply.
+      // A thread read in one request already carries every body; only a
+      // view without one goes back to Hive for it.
       const bodies = await Promise.all(
         views.map((v) =>
-          client.content(v.author, v.permlink).catch(() => null),
+          v.body !== undefined ? null : client.content(v.author, v.permlink).catch(() => null),
         ),
       );
       replies = views.map((view, i) => ({
         view,
-        body: bodies[i]?.body || view.body_excerpt || "",
+        body: view.body ?? (bodies[i]?.body || view.body_excerpt || ""),
       }));
       error = null;
     } catch (e) {

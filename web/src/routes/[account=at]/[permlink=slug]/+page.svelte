@@ -46,9 +46,9 @@
 
   async function load() {
     try {
-      const posts = await client.posts(200);
-      post =
-        posts.find((p) => p.author === a.author && p.permlink === a.permlink) ?? null;
+      // One record read, not the whole feed (5 Dec 2026). The client falls
+      // back to the feed only for a post that is not registered yet.
+      post = await client.postView(a.author, a.permlink);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     } finally {

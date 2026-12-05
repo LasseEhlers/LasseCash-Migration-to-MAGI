@@ -1691,7 +1691,63 @@ export class MagiBackend implements Backend {
    * two lists are disjoint by construction: a reply can never surface in the
    * feed or the sitemap as an article.
    */
+  async postView(author: string, permlink: string): Promise<PostView | null> {
+    const [v] = await this.#hydrate(await this.#viewsFor([{ author: qualified(author), permlink }]));
+    return v && !v.parent_author ? v : null;
+  }
+
   async comments(author: string, permlink: string): Promise<PostView[]> {
+    // FAST PATH (5 Dec 2026): ONE Hive request for the whole thread, bodies
+    // included, then ONE state read to see which replies are registered. The
+    // old path walked the contract's entire transaction history to find
+    // `comment` calls (several 5–10 s pages) and then Hive's reply tree one
+    // request at a time — a cold post page waited on both before its
+    // comments appeared. Registration is still decided by the chain: a reply
+    // counts only if its `post_` record exists and names a parent.
+    // Any failure falls back to the history walk below, unchanged.
+    try {
+      return await this.#commentsFromThread(author, permlink);
+    } catch {
+      return this.#commentsFromHistory(author, permlink);
+    }
+  }
+
+  async #commentsFromThread(author: string, permlink: string): Promise<PostView[]> {
+    type Row = {
+      author: string; permlink: string; body: string; created: string; title?: string;
+      parent_author: string; parent_permlink: string; depth: number; category?: string;
+      json_metadata?: unknown;
+    };
+    const thread = await this.#hiveRpc<Record<string, Row>>(
+      "bridge.get_discussion", { author: author.replace(/^hive:/, ""), permlink });
+    if (!thread || typeof thread !== "object") throw new Error("no thread");
+    const rows = Object.values(thread).filter((r) => r.depth > 0).slice(0, 500);
+    // Seed the content cache from the thread so nothing re-reads a body.
+    for (const r of rows) {
+      const c = toContent({
+        ...r,
+        json_metadata: typeof r.json_metadata === "string"
+          ? r.json_metadata : JSON.stringify(r.json_metadata ?? {}),
+      } as unknown as HiveContent);
+      if (c) this.#contentCache.set(`${qualified(r.author)}/${r.permlink}`, Promise.resolve(c));
+    }
+    const found = rows.map((r) => ({ author: qualified(r.author), permlink: r.permlink }));
+    // A reply registered by a first vote has a PARENTLESS record (the tibfox
+    // "nice!" case); it was never a `comment` call, so the history walk never
+    // listed it either. Same rule here: a registered reply names its parent.
+    const registered = (await this.#hydrate(await this.#viewsFor(found)))
+      .filter((v) => !!v.parent_author);
+    const known = new Set(registered.map((v) => `${v.author}/${v.permlink}`));
+    const fresh = rows.filter((r) => !known.has(`${qualified(r.author)}/${r.permlink}`));
+    const hive = await this.#judgeHiveReplies(fresh);
+    for (const v of registered) {
+      const r = thread[`${v.author.replace(/^hive:/, "")}/${v.permlink}`];
+      if (r) v.body = r.body ?? "";
+    }
+    return [...registered, ...visibleHiveReplies(registered, hive)];
+  }
+
+  async #commentsFromHistory(author: string, permlink: string): Promise<PostView[]> {
     // THE WHOLE SUBTREE, not just direct children. A reply to a registered
     // comment is itself a registered comment — the contract only checks that
     // the parent record exists (verified by simulation against production,
@@ -1778,6 +1834,20 @@ export class MagiBackend implements Backend {
           queue.push({ author: qualified(r.author), permlink: r.permlink });
         }
       }
+      return await this.#judgeHiveReplies(fresh);
+    } catch {
+      return [];
+    }
+  }
+
+  /** Threshold-judge Hive-only replies (one state read for every author).
+   *  The tree rule — show a below-threshold reply only if something visible
+   *  hangs under it — is applied afterwards by `visibleHiveReplies`. */
+  async #judgeHiveReplies(fresh: {
+    author: string; permlink: string; body: string; created: string;
+    parent_author: string; parent_permlink: string;
+  }[]): Promise<{ view: PostView; qualifies: boolean }[]> {
+    try {
       if (fresh.length === 0) return [];
 
       const authors = [...new Set(fresh.map((r) => qualified(r.author)))];
