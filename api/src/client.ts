@@ -247,6 +247,18 @@ export class LasseCashClient {
     });
   }
 
+  /**
+   * Edit one of your own replies — the TEXT, never the money. One Hive
+   * operation; the contract is not called.
+   */
+  async editComment(input: {
+    permlink: string; body: string; parentAuthor: string; parentPermlink: string;
+    metadata?: Record<string, unknown>;
+  }): Promise<PublishResult> {
+    const signer = this.#requireSigner();
+    return this.backend.editComment({ ...input, signer, sender: signer.account });
+  }
+
   /** The signed-in account's view. */
   me(): Promise<AccountView> {
     return this.backend.account(this.#requireSigner().account);

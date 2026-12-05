@@ -387,6 +387,28 @@ export class AiohaWallet {
     return this.#writeArticle(input, input.category, input.metadata ?? {});
   }
 
+  /**
+   * EDIT a reply: the same Hive `comment` op with the same parent and
+   * permlink. The existing json_metadata goes back UNCHANGED (the caller read
+   * it from Hive) — an edit fixes words; it must not add or drop a claim.
+   * Nothing on MAGI is called.
+   */
+  async editCommentOnHive(input: {
+    permlink: string; body: string; parentAuthor: string; parentPermlink: string;
+    metadata?: Record<string, unknown>;
+  }): Promise<void> {
+    const author = this.aioha.getCurrentUser();
+    if (!author) throw new BackendError("not signed in");
+    const parentAuthor = input.parentAuthor.replace(/^hive:/, "").replace(/^@/, "");
+    const res = await this.aioha.comment(
+      parentAuthor, input.parentPermlink, input.permlink, "", input.body,
+      JSON.stringify(input.metadata ?? {}),
+    );
+    if (!res.success) {
+      throw new BackendError(res.error || "edit on Hive failed", res.errorCode);
+    }
+  }
+
   /** @param base  present ONLY on an edit: the post's existing json_metadata,
    *               which is merged into rather than overwritten. */
   async #writeArticle(input: {
@@ -1350,6 +1372,13 @@ export class AiohaSigner implements Signer {
     metadata?: Record<string, unknown>;
   }): Promise<void> {
     return this.wallet.editOnHive(input);
+  }
+
+  editCommentOnHive(input: {
+    permlink: string; body: string; parentAuthor: string; parentPermlink: string;
+    metadata?: Record<string, unknown>;
+  }): Promise<void> {
+    return this.wallet.editCommentOnHive(input);
   }
 
   /** Gas → RC on MAGI: 100,000 cycles per RC (node source, rc-system/). */

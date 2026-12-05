@@ -195,6 +195,50 @@
     threshold = v ? v.value : null;
   });
 
+  /**
+   * EDIT one of your own replies — Hive only, like editing a post. The text
+   * changes; window, payout mode and rshares do not (the contract is never
+   * called). No Delete, deliberately: a registered record cannot be removed,
+   * so a "delete" would leave an empty comment and pretend otherwise.
+   */
+  let editing = $state<string | null>(null);
+  let editDraft = $state("");
+  let saving = $state(false);
+  const mine = (author: string) =>
+    !!chain.account && author.replace(/^hive:/, "") === chain.account.replace(/^hive:/, "");
+  function startEdit(view: PostView, body: string) {
+    editing = `${view.author}/${view.permlink}`;
+    editDraft = body;
+    error = null;
+  }
+  async function saveEdit(r: Reply) {
+    if (!editDraft.trim()) return;
+    saving = true;
+    error = null;
+    try {
+      // Read the reply fresh from Hive: its json_metadata goes back unchanged,
+      // and a failed read must refuse rather than send empty metadata over it.
+      const live = await client.content(r.view.author, r.view.permlink);
+      if (!live) throw new Error("Could not read the comment from Hive — try again.");
+      const res = await client.editComment({
+        permlink: r.view.permlink,
+        body: editDraft.trim(),
+        parentAuthor: r.view.parent_author,
+        parentPermlink: r.view.parent_permlink,
+        ...(live.metadata ? { metadata: live.metadata } : {}),
+      });
+      if (!res.ok) { error = res.msg; return; }
+      const text = editDraft.trim();
+      replies = replies.map((x) =>
+        x.view.author === r.view.author && x.view.permlink === r.view.permlink ? { ...x, body: text } : x);
+      editing = null;
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      saving = false;
+    }
+  }
+
   async function submit() {
     if (!draft.trim()) return;
     error = null;
@@ -341,7 +385,20 @@
               <Hbd amount={view.pending_payout} />
             {/if}
           </div>
-          <div class="cbody rendered" use:brokenImages>{@html renderMarkdown(body)}</div>
+          {#if editing === `${view.author}/${view.permlink}`}
+            <div class="box">
+              <textarea bind:value={editDraft} rows="4"></textarea>
+              <div class="boxactions">
+                <button class="ghost small" disabled={saving} onclick={() => (editing = null)}>Cancel</button>
+                <button class="small" disabled={!editDraft.trim() || saving} onclick={() => saveEdit({ view, body })}>
+                  {saving ? "Saving…" : "Save"}
+                </button>
+              </div>
+              <small class="dim">Changes the text on Hive only. The reward, votes and payout window stay as they are.</small>
+            </div>
+          {:else}
+            <div class="cbody rendered" use:brokenImages>{@html renderMarkdown(body)}</div>
+          {/if}
           <div class="cactions">
             {#if view.registered === false}
               <!-- NO VOTE ON A HIVE-ONLY REPLY.
@@ -361,6 +418,9 @@
               <span class="dim tiny">window closed — settles with the post</span>
             {:else}
               <span class="dim tiny">curators paid with their next vote</span>
+            {/if}
+            {#if mine(view.author) && editing === null}
+              <button class="ghost small" onclick={() => startEdit(view, body)}>Edit</button>
             {/if}
             {#if view.registered !== false && clearsThreshold}
               <button class="ghost small" disabled={posting} onclick={() => replyToComment(view.author, view.permlink)}>
@@ -457,7 +517,7 @@
     padding: 0.6rem; overflow-x: auto; font-size: var(--t-tiny);
   }
 
-  .cactions { display: flex; justify-content: flex-end; }
+  .cactions { display: flex; justify-content: flex-end; align-items: center; gap: 0.4rem; }
   .tiny { font-size: var(--t-micro); font-family: var(--mono); }
   .botnote { font-size: .8rem; margin: 0 0 .6rem; }
   .botnote .link { background: none; border: 0; padding: 0; font: inherit; color: var(--gold); text-decoration: underline; cursor: pointer; }

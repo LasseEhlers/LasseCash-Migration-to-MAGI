@@ -80,6 +80,16 @@ export interface Signer {
     metadata?: Record<string, unknown>;
   }): Promise<void>;
   /**
+   * EDIT a reply already on Hive: the same `comment` operation, same parent,
+   * same permlink, new body. Like `editOnHive`, nothing on the chain is
+   * touched. `metadata` is the reply's existing json_metadata and goes back
+   * UNCHANGED — an edit fixes words, it claims nothing new.
+   */
+  editCommentOnHive?(input: {
+    permlink: string; body: string; parentAuthor: string; parentPermlink: string;
+    metadata?: Record<string, unknown>;
+  }): Promise<void>;
+  /**
    * Preferred when available: content write AND contract registration in one
    * signed Hive transaction — one wallet confirm, and atomic.
    */
@@ -330,6 +340,14 @@ export interface Backend {
     permlink: string; title: string; body: string; summary: string;
     tags: string[]; category?: string; metadata?: Record<string, unknown>;
     signer?: Signer;
+  }): Promise<PublishResult>;
+  /**
+   * Edit one of your own REPLIES — the text only. Hive op, no contract call,
+   * no credits; window, payout mode and rshares stay frozen.
+   */
+  editComment(input: {
+    permlink: string; body: string; parentAuthor: string; parentPermlink: string;
+    metadata?: Record<string, unknown>; signer?: Signer; sender?: string;
   }): Promise<PublishResult>;
   /**
    * The registered REPLIES to one post.

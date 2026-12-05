@@ -2145,6 +2145,31 @@ export class MagiBackend implements Backend {
     return { ok: true, msg: "updated", height: 0, permlink: input.permlink };
   }
 
+  /** Edit a reply — Hive only, exactly like `editPost`. */
+  async editComment(input: {
+    permlink: string; body: string; parentAuthor: string; parentPermlink: string;
+    metadata?: Record<string, unknown>; signer?: Signer;
+  }): Promise<PublishResult> {
+    const signer = input.signer;
+    if (!signer?.editCommentOnHive) {
+      throw new BackendError("editing needs a wallet that can write to Hive");
+    }
+    if (!input.permlink || !input.parentAuthor || !input.parentPermlink) {
+      return { ok: false, msg: "no comment to edit", height: 0, permlink: "" };
+    }
+    await signer.editCommentOnHive({
+      permlink: input.permlink,
+      body: input.body,
+      parentAuthor: input.parentAuthor.replace(/^hive:/, "").replace(/^@/, ""),
+      parentPermlink: input.parentPermlink,
+      ...(input.metadata ? { metadata: input.metadata } : {}),
+    });
+    const bare = signer.account.replace(/^hive:/, "");
+    this.#contentCache.delete(`${bare}/${input.permlink}`);
+    this.#contentCache.delete(`hive:${bare}/${input.permlink}`);
+    return { ok: true, msg: "updated", height: 0, permlink: input.permlink };
+  }
+
   /**
    * Publish a reply: Hive `comment` with a parent, then the contract's
    * `comment` entrypoint — same order, same reason, same canonical claim via

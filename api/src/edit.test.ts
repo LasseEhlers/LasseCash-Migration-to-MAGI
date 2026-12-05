@@ -274,3 +274,22 @@ test("an unreadable credit meter asks first, and a cancel sends nothing", async 
     AiohaSigner.confirmUnreadableRc = undefined;
   }
 });
+
+test("editing a comment keeps its parent and metadata and never calls the chain", async () => {
+  const sent: Record<string, unknown>[] = [];
+  const signer = {
+    account: "hive:alice",
+    async submit(): Promise<never> { throw new Error("editing must not call the contract"); },
+    async editCommentOnHive(input: Record<string, unknown>) { sent.push(input); },
+  } as unknown as Signer;
+  const meta = { app: "peakd/2026", tags: ["lassecash"] };
+  const res = await backend().editComment({
+    permlink: "re-bob-x", body: "fixed", parentAuthor: "hive:gwajnberg",
+    parentPermlink: "re-lasseehlers-tpj9rd", metadata: meta, signer,
+  });
+  assert.equal(res.ok, true);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0]?.parentAuthor, "gwajnberg", "Hive takes the bare name");
+  assert.equal(sent[0]?.parentPermlink, "re-lasseehlers-tpj9rd");
+  assert.deepEqual(sent[0]?.metadata, meta, "metadata goes back unchanged");
+});

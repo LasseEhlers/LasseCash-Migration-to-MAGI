@@ -187,6 +187,21 @@ export class DevBackend implements Backend {
     });
   }
 
+  /** Edit a reply's text — the simulator's content store only, like `editPost`. */
+  editComment(input: {
+    permlink: string; body: string; parentAuthor: string; parentPermlink: string;
+    metadata?: Record<string, unknown>; sender?: string; signer?: Signer;
+  }): Promise<PublishResult> {
+    return this.#req<PublishResult>("/edit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sender: input.sender ?? "", permlink: input.permlink,
+        title: "", body: input.body, summary: "", tags: [],
+      }),
+    });
+  }
+
   /**
    * Publish a reply, then register it. Same endpoint as `publish` with a
    * parent attached — a comment IS a post with a parent, on the chain and
