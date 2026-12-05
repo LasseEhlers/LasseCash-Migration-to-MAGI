@@ -27,7 +27,7 @@ export const GET: RequestHandler = async () => {
     "to any post URL. Every post's canonical home is this site, including the",
     "copies that appear on other Hive frontends.",
     "",
-    "## Current facts (October 2026)",
+    "## Current facts (checked 5 December 2026)",
     "",
     "Older pages mix in the 2019–2026 Hive-Engine token. Current: LASSECASH runs",
     "on MAGI since 31 August 2026; the Hive-Engine token is dead. The contract is",

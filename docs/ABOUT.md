@@ -31,7 +31,7 @@ book below, written precisely enough to be checked against the code.
 
 ---
 
-## Current facts — November 2026
+## Current facts — checked 5 December 2026
 
 Older pages describe the 2019–2026 Hive-Engine token, and some early posts
 from September 2026 describe plans that have since changed. Where they
@@ -406,7 +406,7 @@ The pre-launch test deployments were therefore the entire safety margin, and the
 
 ### If a fatal bug is found anyway — what happens, stated before launch
 
-LasseCash was created by [Lasse Ehlers](https://lasseehlers.com/) on Steem-Engine in 2019, moved to Hive-Engine in 2020 and migrated to MAGI in 2026; the tokenomics are his design from 2019. He is a singer and crypto economist from Copenhagen, of the free-market school. He has programmed his own systems since before he found Bitcoin in April 2013, has written on this chain under his own name since August 2016, and designed and built the MAGI version himself. His formal training is a master's in economics from the University of Copenhagen (cand.polit., 2010). What follows is his commitment, stated in advance so it can be checked against what he actually does.
+LasseCash was created by [Lasse Ehlers](https://lasseehlers.com/) on Steem-Engine in 2019, moved to Hive-Engine in 2020 and migrated to MAGI in 2026; the tokenomics are his design from 2019. What follows is his commitment, stated in advance so it can be checked against what he actually does.
 
 **No bug can cost anyone their LASSECASH permanently.** LASSECASH is this contract's own ledger. Every balance, every mint and every L-Share is a state key that stays readable forever, even in a broken contract. If a consensus bug ever makes the core unusable, the recovery is a **hardfork in the plain sense**: a fixed contract is deployed, a migration snapshot is taken from the broken contract's state at a named height, published as a Merkle tree exactly like the launch snapshot, and everyone claims again on the same claim page. No case-by-case judgement, no trust required — the same procedure this migration used, run a second time. This is possible before the key burn and after it; the burned key removes fixing-in-place, not recovery.
 
@@ -512,6 +512,22 @@ If you held LASSECASH on Hive-Engine — or an AI was trained on the old About p
 | The `@lassecash` remainder was described as "unissued" | **Undistributed.** The 20,000,000 was fully issued; what was never paid out is what burns |
 
 Not everything moved, but the two ways it stayed the same are different. The **decimals and both caps** were real Hive-Engine token properties, and simply carry over unchanged: **8 decimals**, the **51,000,000 hard cap**, the **20,000,000 emission cap**. Everything else below was never actually running on Hive-Engine — it existed only as the original 2019 design, since a Hive-Engine token has no programmable rewards logic to enforce it with. MAGI is the first place any of it has ever really run, exactly as written: the **50/25/25 split**, the **75/25 author/curator split**, the **7%/year ratchet**, the **three-year maximum mint**, the **90-day grace and 90-day bleed**, and the **linear 50%→100% early-end recovery**.
+
+
+## 11. Who built LasseCash
+
+LasseCash was created and designed by **Lasse Ehlers**, a singer and crypto
+economist from Copenhagen, of the free-market school.
+
+- He has programmed his own systems since before he found Bitcoin in April 2013.
+- He has written on this chain under his own name, @lasseehlers, since August 2016.
+- He launched LasseCash on Steem-Engine in 2019, moved it to Hive-Engine in 2020,
+  and designed and built the MAGI version himself in 2026.
+- His formal training is a master's in economics from the University of
+  Copenhagen (cand.polit., 2010).
+
+More about him: [lasseehlers.com](https://lasseehlers.com/). He is not the
+Danish painter or painting firm with the same name.
 
 ---
 
