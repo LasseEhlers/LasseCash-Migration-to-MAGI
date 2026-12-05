@@ -30,6 +30,8 @@
   } catch { /* no storage: default stands */ }
   let open = $state(false);
   let error = $state<string | null>(null);
+  /** Where the weight you cast on THIS post is remembered. */
+  const postKey = () => `lassecash:vote:${post.author}/${post.permlink}`;
 
   /**
    * YOUR EXISTING WEIGHT ON *THIS* POST, when you have already voted it.
@@ -71,7 +73,18 @@
         // outside 1..100 and read as "never voted".
         const full = Number(toBaseUnitArg(me.shares)) / 10;
         const w = full > 0 ? Math.round((Number(mine.rshares) / full) * 100) : 0;
-        myWeight = w >= 1 && w <= 100 ? w : null;
+        // The read-back DRIFTS: the chain keeps only rshares, and your shares
+        // move after the vote (a mint, a claim, a ratchet), so a 100% vote read
+        // back weeks later says 99% (Lasse, 5 Dec 2026). The weight you CAST
+        // here is remembered per post; when the chain's reading is within a
+        // few points of it, the remembered figure is the true one.
+        let cast: number | null = null;
+        try { cast = Number(localStorage.getItem(postKey())) || null; } catch { /* no storage */ }
+        if (cast !== null && cast >= 1 && cast <= 100 && Math.abs(cast - w) <= 3) {
+          myWeight = cast;
+        } else {
+          myWeight = w >= 1 && w <= 100 ? w : null;
+        }
       })
       .catch(() => { myWeight = null; myRsharesOnPost = 0; iVoted = false; });
   });
@@ -216,10 +229,17 @@
   }
 
   async function cast() {
+    const wasVoted = iVoted;
     error = null;
     error = await chain.submit(() => client.vote(post.author, post.permlink, weight));
     if (!error) {
-      try { localStorage.setItem(WEIGHT_KEY, String(weight)); } catch { /* fine */ }
+      try {
+        // Your HABIT follows fresh votes only. A changed vote opens on the
+        // chain's read-back of the old one, which can drift, and that drift
+        // must not become the weight every new post opens on.
+        if (!wasVoted) localStorage.setItem(WEIGHT_KEY, String(weight));
+        localStorage.setItem(postKey(), String(weight));
+      } catch { /* fine */ }
       iVoted = true; myWeight = weight;
       open = false; onvoted?.();
     }
