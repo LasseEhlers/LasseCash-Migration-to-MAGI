@@ -1,0 +1,33 @@
+# Pushes new lassecash.com posts to Bing and the other IndexNow engines, so
+# ChatGPT search and Copilot (which read Bing's index) see them within hours
+# instead of whenever Bing's crawler comes by. No secrets: the key is public by
+# design and proven by web/static/<key>.txt. See tools/indexnow.py.
+name: indexnow
+
+on:
+  workflow_dispatch:
+    inputs:
+      all:
+        description: "Submit every URL in the sitemap, not only new posts"
+        type: boolean
+        default: false
+  schedule:
+    - cron: "17 */2 * * *"   # every two hours
+
+jobs:
+  indexnow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # Remember what was already sent, so a post is pushed once, not every
+      # run for two days.
+      - uses: actions/cache@v4
+        with:
+          path: .indexnow-sent.txt
+          key: indexnow-sent-${{ github.run_id }}
+          restore-keys: indexnow-sent-
+      - run: python3 tools/indexnow.py ${{ inputs.all && '--all' || '' }}
