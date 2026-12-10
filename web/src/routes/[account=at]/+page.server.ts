@@ -60,11 +60,12 @@ async function profileLoad(
   }
   const mine = r.filter((p) => p.author === account);
 
-  // Bodies only for the newest handful: a summary is all the list shows, and
-  // against MAGI each one is a separate Hive call.
+  // Every post is listed (the page shows 20 and a "Show all" button), but
+  // bodies are fetched only for the newest handful: against MAGI each one is a
+  // separate Hive call, and a Worker page view has 50 subrequests in all.
   const withBodies = await Promise.all(
-    mine.slice(0, 20).map(async (p) => {
-      const c = p.summary ? null : await getContent(p.author, p.permlink);
+    mine.map(async (p, i) => {
+      const c = p.summary || i >= 20 ? null : await getContent(p.author, p.permlink);
       return {
         permlink: p.permlink,
         title: c?.title || p.title || p.permlink,

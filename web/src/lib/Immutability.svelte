@@ -19,13 +19,16 @@
    * After the burn block the panel becomes permanent: not "none pending", but
    * "none possible".
    */
+  import { untrack } from "svelte";
   import { chain } from "$lib/chain.svelte.js";
   import { CONTRACT_ID, WALLET_MODE } from "$lib/chain.svelte.js";
   import { KEY_BURN_HEIGHT, MAGI_GRAPHQL } from "$lib/site.js";
-  import { currentMagiNode, magiFetch } from "$api/index.js";
+  import { currentMagiNode, magiFetch, NATIVE_POOL_ID } from "$api/index.js";
 
   type Pending = {
     id: string;
+    /** Which of our contracts this update is for (core, token, native pool). */
+    label?: string;
     code: string;
     proposer: string;
     creation_height: number;
@@ -38,6 +41,20 @@
   let node = $state(currentMagiNode(MAGI_GRAPHQL));
 
   const info = $derived(chain.info);
+
+  /**
+   * EVERY contract the owner keys can still change, not only the core
+   * (2026-12-10: the token's security update was queued and this box said
+   * "None", because it only asked about the core). The token id comes from the
+   * chain's own `cfg_token`; the native pool is owned by @lassecashdapps.
+   */
+  const watched = $derived([
+    { id: CONTRACT_ID, label: "core contract" },
+    ...(info?.token_contract ? [{ id: info.token_contract, label: "LASSECASH token" }] : []),
+    { id: NATIVE_POOL_ID, label: "native LASSECASH/HBD pool" },
+  ]);
+  /** A plain string, so the poll restarts only when the SET changes, not on every chain tick. */
+  const watchKey = $derived(watched.map((w) => w.id).join(","));
   /** The announced burn height, derived from genesis so it cannot be typed wrong. */
   const burnHeight = KEY_BURN_HEIGHT;
   const burned = $derived(!!info && burnHeight !== null && info.height >= burnHeight);
@@ -55,13 +72,18 @@
    */
   async function poll() {
     if (!WALLET_MODE) return;
-    const query = `{ findPendingContractUpdates(filterOptions:{byId:${JSON.stringify(CONTRACT_ID)}}){ id code proposer creation_height activation_height } }`;
+    const list = untrack(() => watched);
+    // One request, one aliased field per contract.
+    const query = "{ " + list.map((w, i) =>
+      `c${i}: findPendingContractUpdates(filterOptions:{byId:${JSON.stringify(w.id)}}){ id code proposer creation_height activation_height }`,
+    ).join(" ") + " }";
     try {
       const res = await magiFetch(JSON.stringify({ query }), { url: MAGI_GRAPHQL });
       node = currentMagiNode(MAGI_GRAPHQL);
       const json = await res.json();
       if (json.errors) throw new Error(json.errors[0]?.message ?? "query failed");
-      pending = json.data?.findPendingContractUpdates ?? [];
+      pending = list.flatMap((w, i) =>
+        ((json.data?.[`c${i}`] ?? []) as Pending[]).map((p) => ({ ...p, label: w.label })));
       failed = false;
     } catch {
       failed = true;
@@ -71,6 +93,7 @@
 
   $effect(() => {
     if (!WALLET_MODE) return;
+    void watchKey; // re-poll once the token id arrives with chain.info
     poll();
     const t = setInterval(poll, 60_000);
     return () => clearInterval(t);
@@ -119,6 +142,7 @@
     {:else}
       {#each pending as p (p.code)}
         <dl class="update">
+          <dt>contract</dt><dd>{p.label} · <span class="mono break">{p.id}</span></dd>
           <dt>proposed by</dt><dd class="mono">{p.proposer}</dd>
           <dt>new code</dt><dd class="mono break">{p.code}</dd>
           <dt>proposed at block</dt><dd class="mono">{p.creation_height.toLocaleString()}</dd>
@@ -136,7 +160,7 @@
     {/if}
 
     <small class="dim">
-      contract <span class="mono break">{CONTRACT_ID}</span>
+      watching {#each watched as w, i (w.id)}{i ? " · " : ""}{w.label} <span class="mono break">{w.id}</span>{/each}
       {#if checked}· checked {checked.toLocaleTimeString()}{/if}
       · verify with <span class="mono">findPendingContractUpdates</span> against
       <span class="mono break">{node}</span>

@@ -69,7 +69,7 @@
   const shown = $derived(
     data.posts.length || !data.partial
       ? data.posts
-      : money.slice(0, 20).map((p) => ({
+      : money.map((p) => ({
           permlink: p.permlink,
           title: p.title || p.permlink,
           summary: p.summary || excerpt(p.body_excerpt ?? "", 200),
@@ -123,6 +123,8 @@
   const SHOW = 7;
   let allMints = $state(false);
   let allLps = $state(false);
+  const SHOW_POSTS = 20;
+  let allPosts = $state(false);
   const mintList = $derived([...(view?.mints ?? [])].sort((a, b) =>
     Number(a.ended) - Number(b.ended) || b.id - a.id));
   const lpList = $derived([...(view?.tranches ?? [])].sort((a, b) =>
@@ -266,7 +268,7 @@
       </p>
     {:else}
       <ul class="posts">
-        {#each shown as p (p.permlink)}
+        {#each (allPosts ? shown : shown.slice(0, SHOW_POSTS)) as p (p.permlink)}
           {@const m = rewards.get(p.permlink)}
           <li>
             <a href={p.path}>
@@ -304,6 +306,11 @@
           </li>
         {/each}
       </ul>
+      {#if shown.length > SHOW_POSTS}
+        <p class="more">
+          <button class="link" onclick={() => (allPosts = !allPosts)}>{allPosts ? "Fewer posts" : `Show all ${shown.length} posts`}</button>
+        </p>
+      {/if}
     {/if}
   </section>
 </div>
