@@ -207,7 +207,15 @@ EOF
     require_built
     require_wasm
     : "${CONTRACT_ID:?set CONTRACT_ID=<existing contract id>}"
+    # ⚠️ An update REWRITES name and description, and blanks both if they are
+    # left out (TibFox, 2026-12-10; it is why the core's on-chain name is
+    # empty after updates #2-#4). Require them explicitly: the deploy-time
+    # defaults above name the CORE, and would rename the token if reused.
+    : "${UPDATE_NAME:?set UPDATE_NAME=<the contract's on-chain name, e.g. LASSECASH>}"
+    : "${UPDATE_DESC:?set UPDATE_DESC=<the contract's on-chain description>}"
     echo "==> queueing an update for $CONTRACT_ID"
+    echo "    name:        $UPDATE_NAME"
+    echo "    description: $UPDATE_DESC"
     echo "    MAGI timelocks contract updates and shows them publicly before"
     echo "    they activate — announced, not sneaked."
     GQL_URL="${GQL_URL:-$(pick_gql)}"
@@ -216,6 +224,8 @@ EOF
       -data-dir /repo/deploy-data \
       -gqlUrl "$GQL_URL" \
       -wasmPath "/repo/$WASM" \
+      -name "$UPDATE_NAME" \
+      -description "$UPDATE_DESC" \
       -contractId "$CONTRACT_ID"
     ;;
 

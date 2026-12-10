@@ -1,0 +1,180 @@
+From ced641746eb25e1e479d369aa4cc1396ee6cdc95 Mon Sep 17 00:00:00 2001
+From: lordbutterfly <rftm99@gmail.com>
+Date: Sat, 28 Nov 2026 12:59:07 +0100
+Subject: [PATCH] fix(token): every state-changing call needs the caller's
+ ACTIVE authority (posting authority cannot move tokens; NEW-GW-3 contract
+ sibling)
+
+---
+ contract/main.go           | 32 ++++++++++++++++++++++++++++++--
+ contract/token.go          | 14 +++++++-------
+ test/fixphase_1128_test.go | 34 ++++++++++++++++++++++++++++++++++
+ 3 files changed, 71 insertions(+), 9 deletions(-)
+ create mode 100644 test/fixphase_1128_test.go
+
+diff --git a/contract/main.go b/contract/main.go
+index 189c5f3..f696ae6 100644
+--- a/contract/main.go
++++ b/contract/main.go
+@@ -1,6 +1,10 @@
+ package main
+ 
+-import "magi_token/sdk"
++import (
++	"strings"
++
++	"magi_token/sdk"
++)
+ 
+ // ========================================
+ // MAGI Token Contract (ERC-20 Based)
+@@ -31,6 +35,30 @@ func assertInit() {
+ }
+ 
+ // getOwner returns the contract owner address and whether caller is the owner.
++// activeCaller is msg.caller, required to have signed with ACTIVE authority
++// (NEW-GW-3 contract sibling, audit 2026-11 row 103 / fix 11.3b): a
++// POSTING-only call (required_auths empty, caller in required_posting_auths)
++// passes the node's caller check, so without this any dApp holding a user's
++// posting key could transfer the user's tokens or approve a spender. A
++// contract caller ("contract:...", a nested call) is governed by the
++// contract that made the call. Mirrors the BTC/EVM mapping checkAuth.
++func activeCaller() *string {
++	caller := sdk.GetEnvKey("msg.caller")
++	if caller == nil {
++		return nil
++	}
++	if strings.HasPrefix(*caller, "contract:") {
++		return caller
++	}
++	for _, a := range sdk.GetEnv().Sender.RequiredAuths {
++		if string(a) == *caller {
++			return caller
++		}
++	}
++	sdk.Abort("active authority required (posting authority cannot move tokens or change the token)")
++	return nil
++}
++
+ func getOwner() (string, bool) {
+ 	i := sdk.StateGetObject("owner")
+ 	if i == nil {
+@@ -39,7 +67,7 @@ func getOwner() (string, bool) {
+ 	if *i == "" {
+ 		return "", false
+ 	}
+-	caller := sdk.GetEnvKey("msg.caller")
++	caller := activeCaller()
+ 	if caller == nil {
+ 		return *i, false
+ 	}
+diff --git a/contract/token.go b/contract/token.go
+index e779492..76f21d5 100644
+--- a/contract/token.go
++++ b/contract/token.go
+@@ -29,7 +29,7 @@ func Init(payload *string) *string {
+ 
+ 	// Only contract owner can initialize
+ 	owner := sdk.GetEnvKey("contract.owner")
+-	caller := sdk.GetEnvKey("msg.caller")
++	caller := activeCaller()
+ 	// TOKEN-01: nil-check both owner and caller before any dereference.
+ 	if msg, ok := tokencore.CheckInitAuth(owner, caller); !ok {
+ 		sdk.Abort(msg)
+@@ -143,7 +143,7 @@ func Burn(payload *string) *string {
+ 	if p.Amount == nil || p.Amount.Sign() == 0 {
+ 		sdk.Abort("Amount must be greater than 0")
+ 	}
+-	caller := sdk.GetEnvKey("msg.caller")
++	caller := activeCaller()
+ 	if caller == nil {
+ 		sdk.Abort("Caller required")
+ 	}
+@@ -185,7 +185,7 @@ func Transfer(payload *string) *string {
+ 		sdk.Abort("Amount must be greater than 0")
+ 	}
+ 
+-	caller := sdk.GetEnvKey("msg.caller")
++	caller := activeCaller()
+ 	if caller == nil {
+ 		sdk.Abort("Caller required")
+ 	}
+@@ -232,7 +232,7 @@ func TransferFrom(payload *string) *string {
+ 		sdk.Abort("Amount must be greater than 0")
+ 	}
+ 
+-	caller := sdk.GetEnvKey("msg.caller")
++	caller := activeCaller()
+ 	if caller == nil {
+ 		sdk.Abort("Caller required")
+ 	}
+@@ -284,7 +284,7 @@ func Approve(payload *string) *string {
+ 	}
+ 	validateAddress(p.Spender)
+ 
+-	caller := sdk.GetEnvKey("msg.caller")
++	caller := activeCaller()
+ 	if caller == nil {
+ 		sdk.Abort("Caller required")
+ 	}
+@@ -326,7 +326,7 @@ func IncreaseAllowance(payload *string) *string {
+ 	}
+ 	validateAddress(p.Spender)
+ 
+-	caller := sdk.GetEnvKey("msg.caller")
++	caller := activeCaller()
+ 	if caller == nil {
+ 		sdk.Abort("Caller required")
+ 	}
+@@ -370,7 +370,7 @@ func DecreaseAllowance(payload *string) *string {
+ 	}
+ 	validateAddress(p.Spender)
+ 
+-	caller := sdk.GetEnvKey("msg.caller")
++	caller := activeCaller()
+ 	if caller == nil {
+ 		sdk.Abort("Caller required")
+ 	}
+diff --git a/test/fixphase_1128_test.go b/test/fixphase_1128_test.go
+new file mode 100644
+index 0000000..464a59b
+--- /dev/null
++++ b/test/fixphase_1128_test.go
+@@ -0,0 +1,34 @@
++package contract_test
++
++import (
++	"encoding/json"
++	"testing"
++
++	stateEngine "vsc-node/modules/state-processing"
++
++	"github.com/stretchr/testify/assert"
++)
++
++// NEW-GW-3 contract sibling (fix 11.3b): a POSTING-only call (required_auths
++// empty, caller in required_posting_auths) must not move the caller's tokens
++// or approve a spender. Before the fix magi_token trusted msg.caller alone.
++func TestFix1128_PostingOnlyCannotTransferOrApprove(t *testing.T) {
++	ct := SetupContractTest()
++	CallContract(t, ct, "init", DefaultInitPayload, nil, ownerAddress, true, uint(100_000_000), "")
++	CallContract(t, ct, "mint", []byte(`{"amount":"1000"}`), nil, ownerAddress, true, uint(100_000_000), "")
++	posting := func(action, payload string) bool {
++		res := ct.Call(stateEngine.TxVscCallContract{
++			Caller: ownerAddress,
++			Self: stateEngine.TxSelf{TxId: "posting-" + action, BlockId: "block1", Timestamp: "2025-09-03T00:00:00",
++				RequiredAuths: []string{}, RequiredPostingAuths: []string{ownerAddress}},
++			ContractId: ContractID, Action: action, Payload: json.RawMessage(payload), RcLimit: 10000,
++		})
++		return res.Success
++	}
++	assert.False(t, posting("transfer", `{"to":"hive:mallory","amount":"1000"}`), "a posting-only transfer moved the owner's tokens")
++	assert.False(t, posting("approve", `{"spender":"hive:mallory","amount":"1000"}`), "a posting-only approve granted an allowance")
++	assert.False(t, posting("mint", `{"amount":"5"}`), "a posting-only owner call minted")
++	CallContract(t, ct, "balanceOf", []byte(`{"account":"`+ownerAddress+`"}`), nil, "hive:anyone", true, uint(100_000_000), `{"balance":"1000"}`)
++	// The same transfer with ACTIVE authority still works.
++	CallContract(t, ct, "transfer", []byte(`{"to":"hive:bob","amount":"10"}`), nil, ownerAddress, true, uint(100_000_000), "")
++}
+-- 
+2.43.0
+

@@ -3638,6 +3638,42 @@ Lasse's choice. A listing aggregator reading `reconciled: false` for days would
 have been a bad first impression for CMC/CoinGecko.
 
 
+## 🔴 POSTING KEY COULD MOVE TOKENS — TOKEN FIX QUEUED 2026-12-10, core still open
+
+TibFox (Discord DM, 10 Dec): since go-vsc-node f351a775 (Oct 2025) a call
+signed with ONLY a posting key gets a valid `msg.caller`/`Sender`, so every
+contract built on the template let a posting key move value. Simulated on
+production the same night: a posting-only `transfer` on our token SUCCEEDS;
+the core cannot tell the two keys apart either. **Scan of every transaction
+ever (token 241, core 992, native pool 2): zero value calls without an active
+key** — the only posting-only calls are votes/posts/payouts and `set_duration`
+/ `set_param`, sent that way by our own site by design. Nobody was harmed.
+
+**Token update QUEUED:** tx `9911992b1ee855b2564228f18531e3e4ef7b78de`, code
+`bafkreiejuys7w2l5eiot2pmyogps3hisrt32fspuv6cujqsq4qqsfyn2we` (78,075 B),
+**activates height 112,470,074 = 2026-12-12 21:24:48 UTC (22:24 CPH)**. It is
+vsc-eco's fix d0f7b66 cherry-picked onto ee21119, the exact source of the
+live token (`bafkreiggv…` rebuilt byte-identical with tinygo 0.39.0). Patch:
+`contract/token-patches/0001-active-auth-ee21119.patch`; artifact
+`contract/artifacts/magi-token-activeauth.wasm`. All 118 upstream tests pass
+on it; their new `TestFix1128_PostingOnlyCannotTransferOrApprove` FAILS on the
+live build ("a posting-only transfer moved the owner's tokens"). A
+`contract:` caller passes, so the core's calls into the token are unaffected.
+Name/description re-sent unchanged — **an update blanks both if omitted**
+(why the core's on-chain name is empty); `deploy.sh update` now refuses
+without `UPDATE_NAME`/`UPDATE_DESC`.
+
+**After activation:** check the live code CID and the name, simulate a
+posting-only transfer (must fail "active authority required") and an active
+one (must pass).
+
+**Core still open (10 HBD, after the 20th or the 1st):** require active
+authority on exactly the site's `ACTIVE_OPS` (Sender in `RequiredAuths`,
+`contract:` passes), plus owner-only entrypoints; posting stays for vote,
+post, comment, payout, sweeps, settle, advance, set_duration, set_param.
+Batch the legacy `ensureMigrated` double-mint fix into the same update, and
+re-send a name and description for the core.
+
 ## ⚠️ THE FEED LOST ITS TITLES — Hive reads from the Worker, FIXED 2026-11-11
 
 Post pages read "never published" and feed cards had no title or cover, for
