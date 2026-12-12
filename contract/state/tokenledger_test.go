@@ -96,8 +96,9 @@ func TestTokenSupplyNeverDriftsFromAccounting(t *testing.T) {
 func TestLegacyRowMigratesItselfOnFirstTouch(t *testing.T) {
 	s, ctx := newTokenChain(t)
 
-	// A row as it exists TODAY, written before the token ledger arrived.
-	setAmount(s, balKey("hive:carol"), lc(700))
+	// A row as it exists TODAY, written before the token ledger arrived. Every
+	// real row entered through a migration credit, so it is in the books.
+	plantLegacy(s, "hive:carol", lc(700))
 	if got := Balance(s, "hive:carol"); got != lc(700) {
 		t.Fatalf("legacy row unreadable: %s", fmtA(got))
 	}
@@ -128,7 +129,7 @@ func TestLegacyRowMigratesItselfOnFirstTouch(t *testing.T) {
 func TestMigrateLedgerIsIdempotent(t *testing.T) {
 	s, _ := newTokenChain(t)
 	for _, who := range []string{"hive:a", "hive:b", "hive:c"} {
-		setAmount(s, balKey(who), lc(100))
+		plantLegacy(s, who, lc(100))
 	}
 	r := MigrateLedger(s, []string{"hive:a", "hive:b", "hive:c"})
 	if !r.OK {
@@ -223,5 +224,52 @@ func TestClaimOnATokenLedgerPaysTheSameAsLegacy(t *testing.T) {
 	// And null's burn is a real token balance, readable by any explorer.
 	if got := token.TokenBalance(BurnAccount); got != lc(8_000) {
 		t.Fatalf("null holds %s in the token, want 8,000", fmtA(got))
+	}
+}
+
+// plantLegacy writes a pre-token `bal_` row the way the chain did: the value
+// entered through a migration credit, so it is counted in sup_migrated. A row
+// outside the books cannot exist on the real chain, and ensureMigrated now
+// mints only what the books lack.
+func plantLegacy(s *MemTokenStore, who string, amt engine.Amount) {
+	setAmount(s, balKey(who), amt)
+	setAmount(s, keyMigrated, getAmount(s, keyMigrated)+amt)
+}
+
+// THE 9 OCTOBER DOUBLE MINT, pinned. After reconcile_float the token's supply
+// already backs every legacy row (the value sits in the core's float), so a
+// row touched afterwards must be HANDED OVER, not minted again. Before the fix
+// each touch raised supply above the books by the row's amount — 12 rows,
+// 225,158 LASSECASH on production.
+func TestLegacyRowAfterReconcileIsNotMintedTwice(t *testing.T) {
+	s, ctx := newTokenChain(t)
+	plantLegacy(s, "hive:fighter", lc(218_514))
+	plantLegacy(s, "hive:shopnil", lc(87))
+
+	if r := ReconcileFloat(s); !r.OK {
+		t.Fatalf("reconcile: %s", r.Msg)
+	}
+	books := getAmount(s, keyMigrated) + getAmount(s, keyEmitted)
+	if s.Sup != books {
+		t.Fatalf("after reconcile supply %s, books %s", fmtA(s.Sup), fmtA(books))
+	}
+
+	ctx.Sender = "hive:fighter"
+	if r := Transfer(s, ctx, "hive:dave", lc(1)); !r.OK {
+		t.Fatalf("transfer: %s", r.Msg)
+	}
+	if r := MigrateLedger(s, []string{"hive:shopnil"}); !r.OK {
+		t.Fatalf("sweep: %s", r.Msg)
+	}
+
+	if s.Sup != books {
+		t.Fatalf("supply %s drifted from books %s — a legacy row was minted twice",
+			fmtA(s.Sup), fmtA(books))
+	}
+	if got := s.TokenBalance("hive:fighter"); got != lc(218_513) {
+		t.Fatalf("fighter holds %s, want 218,513", fmtA(got))
+	}
+	if got := s.TokenBalance("hive:shopnil"); got != lc(87) {
+		t.Fatalf("shopnil holds %s, want 87", fmtA(got))
 	}
 }

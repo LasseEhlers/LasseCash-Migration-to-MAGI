@@ -130,10 +130,28 @@ func ensureMigrated(s Store, t Tokens, account string) bool {
 	if legacy <= 0 {
 		return true
 	}
-	// Mint into the core, then hand it to the owner: the standard's mint
-	// credits the owner only.
-	if !t.TokenMint(legacy) {
+	// MINT ONLY WHAT IS NOT ALREADY BACKED (fixed 2026-12). The row's value
+	// is part of the books (sup_migrated + sup_emitted); if the token's supply
+	// already covers the books — as it has since reconcile_float on 4 Oct
+	// 2026 — the backing sits in the core's float and is simply handed over.
+	// Minting it again (the old behaviour) put the same value into supply
+	// twice: 12 legacy rows, 225,158 LASSECASH, found by the hourly audit on
+	// 9 Oct. Before the float was reconciled the shortfall covers the row and
+	// this mints exactly as before. Never mints more than the books lack, so
+	// it can never push supply above the books.
+	books, okAdd := getAmount(s, keyMigrated).Add(getAmount(s, keyEmitted))
+	if !okAdd {
 		return false
+	}
+	if supply := t.TokenSupply(); supply < books {
+		mint := books - supply
+		if mint > legacy {
+			mint = legacy
+		}
+		// The standard's mint credits the owner (the core) only.
+		if !t.TokenMint(mint) {
+			return false
+		}
 	}
 	if !t.TokenTransfer(account, legacy) {
 		return false

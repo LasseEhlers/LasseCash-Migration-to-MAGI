@@ -48,7 +48,7 @@ func (store) Delete(key string)      { sdk.StateDeleteObject(key) }
 func ctx() (state.Ctx, sdk.Env) {
 	env := sdk.GetEnv()
 	return state.Ctx{
-		Sender: env.Sender.Address.String(),
+		Sender: caller(env),
 		Height: env.BlockHeight,
 		Epoch:  monthEpoch(env.Timestamp),
 	}, env
@@ -100,12 +100,59 @@ func finish(r state.Result) *string {
 	return &msg
 }
 
-// requireOwner aborts unless the caller owns the contract. Used for the two
-// genesis-only operations.
+// caller is WHO IS CALLING THIS CONTRACT: msg.caller, not the transaction's
+// original signer (env.Sender). In a nested call — a user signs a call to some
+// other contract, which calls the core — the signer is the user but the caller
+// is that contract. Until the 2026-12 update the core used the signer, so any
+// contract a user signed a call to could act on the core AS the user (end
+// their mints, vote, spend an allowance left to the core), and a dApp could
+// never act on the core as itself. The token's own fix (vsc-eco d0f7b66) uses
+// msg.caller for the same reason. Falls back to the signer only if a node
+// ever omits msg.caller.
+func caller(env sdk.Env) string {
+	if c := env.Caller.String(); c != "" {
+		return c
+	}
+	return env.Sender.Address.String()
+}
+
+// requireActive aborts unless the caller signed with ACTIVE authority, or is a
+// contract (a nested call is governed by the contract that made it).
+//
+// Since go-vsc-node f351a775 (Oct 2025) a call signed with ONLY a posting key
+// gets a valid caller, so without this check a posting key — which every Hive
+// frontend a user logs into may hold — could move value (TibFox, 2026-12-10).
+// Posting stays enough for vote, post, comment, payout, the permissionless
+// sweeps, settle, advance, settle_pending, set_duration and set_param: none of
+// them moves the caller's money. The list of ACTIVE entrypoints mirrors the
+// site's ACTIVE_OPS.
+func requireActive(env sdk.Env) {
+	c := caller(env)
+	if len(c) > 9 && c[:9] == "contract:" {
+		return
+	}
+	for _, a := range env.Sender.RequiredAuths {
+		if a.String() == c {
+			return
+		}
+	}
+	sdk.Abort("active authority required (posting authority cannot move value)")
+}
+
+// activeCtx is ctx() for an entrypoint that moves value: active key required.
+func activeCtx() (state.Ctx, sdk.Env) {
+	c, env := ctx()
+	requireActive(env)
+	return c, env
+}
+
+// requireOwner aborts unless the caller owns the contract, signing with its
+// active key.
 func requireOwner(env sdk.Env) {
-	if env.Sender.Address.String() != env.ContractOwner {
+	if caller(env) != env.ContractOwner {
 		sdk.Abort("owner only")
 	}
+	requireActive(env)
 }
 
 // --- genesis --------------------------------------------------------------
@@ -154,7 +201,7 @@ func SetSnapshot(a *string) *string {
 //
 //go:wasmexport claim_migration
 func ClaimMigration(a *string) *string {
-	c, _ := ctx()
+	c, _ := activeCtx()
 	args := state.ParseArgs(*a)
 	liquid, okL := args.Amount(0)
 	staked, okS := args.Amount(1)
@@ -207,7 +254,7 @@ func SweepUnclaimed(_ *string) *string {
 //
 //go:wasmexport transfer
 func Transfer(a *string) *string {
-	c, _ := ctx()
+	c, _ := activeCtx()
 	args := state.ParseArgs(*a)
 	to := args.Str(0)
 	amount, ok := args.Amount(1)
@@ -223,7 +270,7 @@ func Transfer(a *string) *string {
 //
 //go:wasmexport burn
 func Burn(a *string) *string {
-	c, _ := ctx()
+	c, _ := activeCtx()
 	args := state.ParseArgs(*a)
 	amount, ok := args.Amount(0)
 	if !ok {
@@ -243,7 +290,7 @@ func Burn(a *string) *string {
 //
 //go:wasmexport fund
 func Fund(a *string) *string {
-	c, _ := ctx()
+	c, _ := activeCtx()
 	args := state.ParseArgs(*a)
 	target := args.Str(0)
 	amount, ok := args.Amount(1)
@@ -302,7 +349,7 @@ func Advance(a *string) *string {
 //
 //go:wasmexport mint
 func Mint(a *string) *string {
-	c, _ := ctx()
+	c, _ := activeCtx()
 	args := state.ParseArgs(*a)
 	amount, okA := args.Amount(0)
 	days, okD := args.I64(1)
@@ -321,7 +368,7 @@ func Mint(a *string) *string {
 //
 //go:wasmexport claim_mint
 func ClaimMint(a *string) *string {
-	c, _ := ctx()
+	c, _ := activeCtx()
 	args := state.ParseArgs(*a)
 	id, ok := args.U64(0)
 	if !ok {
@@ -356,7 +403,7 @@ func SweepMint(a *string) *string {
 //
 //go:wasmexport good_accounting
 func GoodAccounting(a *string) *string {
-	c, _ := ctx()
+	c, _ := activeCtx()
 	args := state.ParseArgs(*a)
 	id, ok := args.U64(0)
 	if !ok {
@@ -483,7 +530,7 @@ func Comment(a *string) *string {
 //
 //go:wasmexport promote_post
 func PromotePost(a *string) *string {
-	c, _ := ctx()
+	c, _ := activeCtx()
 	args := state.ParseArgs(*a)
 	amount, ok := args.Amount(2)
 	if args.Str(0) == "" || args.Str(1) == "" || !ok {
@@ -621,7 +668,7 @@ func (assets) Transfer(to string, amount int64) bool {
 //
 //go:wasmexport add_liquidity
 func AddLiquidity(a *string) *string {
-	c, _ := ctx()
+	c, _ := activeCtx()
 	args := state.ParseArgs(*a)
 	lcIn, okLC := args.Amount(0)
 	maxHbd, okHbd := args.Amount(1)
@@ -640,7 +687,7 @@ func AddLiquidity(a *string) *string {
 //
 //go:wasmexport remove_liquidity
 func RemoveLiquidity(a *string) *string {
-	c, _ := ctx()
+	c, _ := activeCtx()
 	id, ok := state.ParseArgs(*a).U64(0)
 	if !ok {
 		sdk.Abort("usage: <trancheId>")
@@ -655,7 +702,7 @@ func RemoveLiquidity(a *string) *string {
 //
 //go:wasmexport claim_pool
 func ClaimPool(a *string) *string {
-	c, _ := ctx()
+	c, _ := activeCtx()
 	id, ok := state.ParseArgs(*a).U64(0)
 	if !ok {
 		sdk.Abort("usage: <trancheId>")
@@ -702,7 +749,7 @@ func SweepTranche(a *string) *string {
 //
 //go:wasmexport swap_lassecash_hbd
 func SwapLCForHBD(a *string) *string {
-	c, _ := ctx()
+	c, _ := activeCtx()
 	args := state.ParseArgs(*a)
 	in, okIn := args.Amount(0)
 	minOut, okMin := args.Amount(1)
@@ -718,7 +765,7 @@ func SwapLCForHBD(a *string) *string {
 //
 //go:wasmexport swap_hbd_lassecash
 func SwapHBDForLC(a *string) *string {
-	c, _ := ctx()
+	c, _ := activeCtx()
 	args := state.ParseArgs(*a)
 	in, okIn := args.Amount(0)
 	minOut, okMin := args.Amount(1)
