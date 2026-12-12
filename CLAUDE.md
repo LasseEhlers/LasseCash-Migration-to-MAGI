@@ -3674,6 +3674,19 @@ post, comment, payout, sweeps, settle, advance, set_duration, set_param.
 Batch the legacy `ensureMigrated` double-mint fix into the same update, and
 re-send a name and description for the core.
 
+⚠️ **ALSO IN THE CORE UPDATE: IDENTIFY THE CALLER BY `msg.caller`, NOT THE
+SIGNER — found 2026-12-12.** `ctx()` uses `env.Sender.Address`, which the SDK
+documents as the ORIGINAL creator of the transaction. In a nested call
+(user → some contract → core) the core therefore acts as the USER: any
+contract a user signs a call to can call the core's `claim_mint`, `vote`,
+`set_duration`, `good_accounting`… on their behalf, and spend any allowance
+they left to the core. Needs a user to sign a call to a hostile contract, so
+lower urgency than the posting-key hole, but the same update fixes both:
+identity = `msg.caller`; a `contract:` caller acts as itself; a user caller
+must be in `RequiredAuths` for value ops. It is also what lets a dApp call
+`fund` and pay from ITS OWN balance (the P2P dApp needs this). Verify the
+nested-call semantics on a simulation before relying on them.
+
 ## ⚠️ THE FEED LOST ITS TITLES — Hive reads from the Worker, FIXED 2026-11-11
 
 Post pages read "never published" and feed cards had no title or cover, for

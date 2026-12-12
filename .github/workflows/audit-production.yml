@@ -24,3 +24,8 @@ jobs:
       # Exit status is non-zero on any failed check, which is what makes
       # GitHub email the owner; it stays silent while everything passes.
       - run: python3 tools/audit-production.py
+        env:
+          # <contract>:<code CID> of updates we queued ourselves, comma-separated.
+          # Token active-authority fix, queued 2026-12-10, activates 2026-12-12
+          # 21:24 UTC. Remove once it has activated.
+          EXPECTED_PENDING: vsc1BUDsVccMPGycTmpc98WsQYSKyTBsZqFq4h:bafkreiejuys7w2l5eiot2pmyogps3hisrt32fspuv6cujqsq4qqsfyn2we

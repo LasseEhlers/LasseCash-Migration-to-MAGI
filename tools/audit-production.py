@@ -37,8 +37,8 @@ CORE  = os.environ.get("CONTRACT_ID", "vsc1Be4TTjUiHgzhHAfqFn6s3PDAExH2X59fXV")
 TOKEN = os.environ.get("TOKEN_ID",    "vsc1BUDsVccMPGycTmpc98WsQYSKyTBsZqFq4h")
 # The vsc-eco dex contract owned by hive:lassecashdapps (the "native pool").
 POOL  = os.environ.get("NATIVE_POOL_ID", "vsc1BrBFAwZ3Mr8L4ijRqT9RPEPvhK9FWDaYSr")
-# Update ids Lasse queued himself and expects (comma separated). While a planned
-# update waits out its 48 h timelock, list its id here so the check stays green;
+# Updates Lasse queued himself, as <contract>:<code CID> (comma separated). While
+# a planned update waits out its 48 h timelock, list it here so the check stays green;
 # anything NOT listed turns it red.
 EXPECTED_PENDING = {x for x in os.environ.get("EXPECTED_PENDING", "").split(",") if x}
 
@@ -215,14 +215,16 @@ def run():
     pending, unreadable = [], []
     for name, cid in (("core", CORE), ("native pool", POOL), ("token", TOKEN)):
         try:
-            rows = gql("query($i:String!){findPendingContractUpdates(filterOptions:{byId:$i}){id}}",
+            rows = gql("query($i:String!){findPendingContractUpdates(filterOptions:{byId:$i}){id code}}",
                        {"i": cid})["findPendingContractUpdates"] or []
         except Exception as e:  # noqa: BLE001
             unreadable.append(f"{name} ({str(e)[:40]})")
             continue
         for r in rows:
-            if r.get("id") not in EXPECTED_PENDING:
-                pending.append(f"{name}: {r.get('id')}")
+            # Matched on contract AND code, so an announced update cannot
+            # cover a different one queued on the same contract.
+            if f"{r.get('id')}:{r.get('code')}" not in EXPECTED_PENDING:
+                pending.append(f"{name}: {r.get('id')} code {r.get('code')}")
     check("updates", not pending and not unreadable,
           ("none pending on core, native pool and token" if not pending and not unreadable else
            "; ".join(([f"UNEXPECTED PENDING {', '.join(pending)}"] if pending else [])
