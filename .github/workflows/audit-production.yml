@@ -26,6 +26,5 @@ jobs:
       - run: python3 tools/audit-production.py
         env:
           # <contract>:<code CID> of updates we queued ourselves, comma-separated.
-          # Token active-authority fix, queued 2026-12-10, activates 2026-12-12
-          # 21:24 UTC. Remove once it has activated.
-          EXPECTED_PENDING: vsc1BUDsVccMPGycTmpc98WsQYSKyTBsZqFq4h:bafkreiejuys7w2l5eiot2pmyogps3hisrt32fspuv6cujqsq4qqsfyn2we
+          # None pending (token active-authority fix activated 2026-12-12).
+          EXPECTED_PENDING: ""

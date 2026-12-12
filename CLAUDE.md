@@ -872,6 +872,15 @@ output DAG (which carries `errMsg`) lands a beat after the status flips.
 
 ## 🔑 KEY BURN — NO DATE; CRITERIA, THEN AN ANNOUNCED HEIGHT (Lasse, 2026-10-04)
 
+**DIRECTION 2026-12-12: keep the key — maybe never burn it.** Proven that
+day: a contract calling the core is seen as the person who signed, not as
+itself (fixing it is a code change), and MAGI's runtime itself changed under
+the contract (the posting-key hole). Frame: the key exists for security,
+MAGI compatibility and letting other contracts build on the core only —
+never tokenomics; every update announced before its 48 h timelock. A
+strategy post goes out AFTER the post-20th core update, which is its proof.
+Nothing about the open core hole is published before the core fix is live.
+
 After the float bug (found only because the key still existed) Lasse holds
 the key longer: no fixed date, no new deadline, no multisig (nobody active
 enough to share it with). A post in **2–4 weeks** explains what happened and
@@ -3663,9 +3672,12 @@ Name/description re-sent unchanged — **an update blanks both if omitted**
 (why the core's on-chain name is empty); `deploy.sh update` now refuses
 without `UPDATE_NAME`/`UPDATE_DESC`.
 
-**After activation:** check the live code CID and the name, simulate a
-posting-only transfer (must fail "active authority required") and an active
-one (must pass).
+**✅ ACTIVE since height 112,470,074 (12 Dec 22:24 CPH), verified at
+112,470,201:** live code `bafkreiejuys7…fyn2we`, name LASSECASH and
+description intact, no pending update; a simulated posting-only transfer is
+refused "active authority required (posting authority cannot move tokens or
+change the token)", the same transfer with active passes. The audit's
+`EXPECTED_PENDING` is emptied.
 
 **Core still open (10 HBD, after the 20th or the 1st):** require active
 authority on exactly the site's `ACTIVE_OPS` (Sender in `RequiredAuths`,
@@ -3684,7 +3696,7 @@ they left to the core. Needs a user to sign a call to a hostile contract, so
 lower urgency than the posting-key hole, but the same update fixes both:
 identity = `msg.caller`; a `contract:` caller acts as itself; a user caller
 must be in `RequiredAuths` for value ops. It is also what lets a dApp call
-`fund` and pay from ITS OWN balance (the P2P dApp needs this). Verify the
+`fund` and pay from ITS OWN balance (any contract building on the core needs this). Verify the
 nested-call semantics on a simulation before relying on them.
 
 ## ⚠️ THE FEED LOST ITS TITLES — Hive reads from the Worker, FIXED 2026-11-11
