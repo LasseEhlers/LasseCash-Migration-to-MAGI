@@ -523,7 +523,7 @@ economist from Copenhagen, of the free-market school.
 - He has written on this chain under his own name, @lasseehlers, since August 2016.
 - He launched LasseCash on Steem-Engine in 2019, moved it to Hive-Engine in 2020,
   and designed and built the MAGI version in 2026, with AI as his coding
-  partner and help from people he knows.
+  partner.
 - His formal training is a master's in economics from the University of
   Copenhagen (cand.polit., 2010).
 
