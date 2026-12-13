@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MAGI_NODES, currentMagiNode, magiFetch, pickFastestNode } from "./magi-nodes.js";
+import { MAGI_NODES, currentMagiNode, expectedHeight, magiFetch, pickFastestNode } from "./magi-nodes.js";
 
 const ok = () => new Response('{"data":{}}', { status: 200 });
 const as = (f: (url: string) => Promise<Response>) => f as unknown as typeof fetch;
@@ -84,9 +84,22 @@ test("a fast node that is weeks behind loses the race to a current one", async (
   // The live shape, 2026-12-01: techcoderx fast but 750,000 heights stale.
   const stale = MAGI_NODES[2] as string;
   const f = as(async (url) => {
-    const h = url === stale ? 111_380_504 : 112_129_846;
+    const now = expectedHeight(Date.now());
+    const h = url === stale ? now - 750_000 : now;
     if (url !== stale) await new Promise((r) => setTimeout(r, 20));
     return new Response(`{"data":{"localNodeInfo":{"last_processed_block":${h}}}}`, { status: 200 });
+  });
+  assert.notEqual(await pickFastestNode({ fetch: f }), stale);
+});
+
+test("a stale node that is the ONLY one answering is still not chosen", async () => {
+  // The live shape, 2026-12-13: api.vsc.eco dead, okinoko missing a probe,
+  // techcoderx five million heights behind and alone in the race. With nobody
+  // to compare against it was "the highest" and won; the clock now says no.
+  const stale = MAGI_NODES[2] as string;
+  const f = as(async (url) => {
+    if (url !== stale) throw new TypeError("Failed to fetch");
+    return new Response(`{"data":{"localNodeInfo":{"last_processed_block":107315889}}}`, { status: 200 });
   });
   assert.notEqual(await pickFastestNode({ fetch: f }), stale);
 });

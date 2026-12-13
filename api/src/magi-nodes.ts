@@ -199,7 +199,14 @@ export async function pickFastestNode(opts: MagiFetchOptions = {}): Promise<stri
   // registered on-chain" and Trending lost its order. A node more than
   // MAX_LAG_HEIGHTS behind the highest one is out of the race and quarantined.
   const alive = timed.filter((r): r is { i: number; ms: number; height: number | undefined } => r !== null);
-  const top = Math.max(...alive.map((r) => r.height ?? 0));
+  // ⚠️ AND THE OTHER NODES ARE NOT ALWAYS THERE TO COMPARE WITH. Seen live
+  // 2026-12-13: api.vsc.eco dead, api.okinoko.io missing one probe, and
+  // vsc.techcoderx.com — five MILLION heights behind — was the only node in
+  // the race, so it was "the highest" and won. The wallet showed months-old
+  // history and a zero LASSECASH balance. The clock is the reference that
+  // cannot go missing: Hive makes a height every 3 s.
+  const top = Math.max(expectedHeight(Date.now()) - CLOCK_SLACK_HEIGHTS,
+    ...alive.map((r) => r.height ?? 0));
   // Every node is still measured, so a stale one is RE-quarantined on each
   // probe and never slips back in when its quarantine lapses between probes.
   const current = alive.filter((r) => {
@@ -214,7 +221,13 @@ export async function pickFastestNode(opts: MagiFetchOptions = {}): Promise<stri
   const best = current
     .sort((a, b) => a.ms - b.ms)[0];
   // Nothing answered: keep what we had. magiFetch still fails over on top.
+  // Unless what we had is the stale node: then any node not known to be bad
+  // is a better first try than one known to be.
   if (best) prefer(best.i);
+  else if (quarantined(preferred)) {
+    const i = MAGI_NODES.findIndex((_, k) => !quarantined(k));
+    if (i >= 0) prefer(i);
+  }
   return currentMagiNode();
 }
 
@@ -225,6 +238,23 @@ const PROBE_MS = 3_000;
 
 /** 200 heights = 10 minutes. A healthy node is a block or two behind at most. */
 const MAX_LAG_HEIGHTS = 200;
+
+/** A measured anchor: height 112,470,074 was produced 2026-12-12 21:24:48 UTC. */
+const REF_HEIGHT = 112_470_074;
+const REF_MS = Date.UTC(2026, 11, 12, 21, 24, 48);
+
+/** Where the chain should be by the clock. Missed Hive blocks make this run a
+ *  little AHEAD of the truth over time, never behind. */
+export function expectedHeight(nowMs: number): number {
+  return REF_HEIGHT + Math.floor((nowMs - REF_MS) / 3_000);
+}
+
+/** One day of heights. Generous on purpose: it absorbs missed Hive blocks over
+ *  years and a visitor's clock being off by hours, and still catches a node
+ *  that is days or months behind — the failure seen twice. If the clock is so
+ *  wrong that every node looks stale, nothing is chosen and the remembered node
+ *  is kept, exactly as before this check existed. */
+const CLOCK_SLACK_HEIGHTS = 28_800;
 
 export interface MagiFetchOptions {
   /** A configured node. A known public node joins the failover list; any
