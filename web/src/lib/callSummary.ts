@@ -78,6 +78,45 @@ const PARAMS: Record<string, { what: string; unit: string }> = {
  *  allowance is LASSECASH, which has 8 decimals; this one's is sats. */
 const BTC_MAPPING = "vsc1BdrQ6EtbQ64rq2PkPd21x4MaLnVRcJj85d";
 
+/** LocalLasseCash, the person-to-person cash market (locallassecash.com). Its
+ *  entrypoint names are its own, so they are read only for calls to it. */
+const LOCALLASSECASH = "vsc1BVaGkM5cbqVxLQUnP144KmhGVtnejeEU1o";
+
+/** The site appends the meeting area's rough coordinates as " @lat,lng"; they
+ *  are for its map, and here they would render as a fake @account link. */
+const COORDS = /\s*@-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?\s*$/;
+
+/** A LocalLasseCash call in words, or "" for one this does not know. */
+function describeLocal(action: string, f: string[]): string {
+  switch (action) {
+    case "open_offer": {
+      // <amount>|<min>|<max>|<payHours>|<price>|<currency>|<method>
+      const [amount, min, max, hours, price, currency, method] = f;
+      const range = min === max && max === amount ? "" : ` · trades of ${amt(min, 2)}–${amt(max, 2)}`;
+      const place = (method ?? "").replace(COORDS, "");
+      // A whole offer is priced "<n> total"; a splittable one per LASSECASH.
+      const tot = /^(\S+) total$/.exec(price ?? "");
+      const cost = tot ? `${tot[1]} ${currency}` : `${price} ${currency} per LASSECASH`;
+      return `Opened a LocalLasseCash offer: ${amt(amount, 2)} LASSECASH for ${cost}`
+        + `${range}${place ? ` · ${place}` : ""} · ${hours} h to pay`;
+    }
+    case "close_offer": return `Closed LocalLasseCash offer #${f[0]}`;
+    case "take": {
+      let dep = "";
+      try { dep = f[2] ? ` · deposit at most ${unitsToDecimal(BigInt(f[2]), 1_000n)} HBD` : ""; } catch { /* raw */ }
+      return `Took LocalLasseCash offer #${f[0]}: ${amt(f[1], 2)} LASSECASH${dep}`;
+    }
+    case "paid":    return `LocalLasseCash trade #${f[0]}: marked the cash as paid`;
+    case "release": return `LocalLasseCash trade #${f[0]}: cash received, LASSECASH released`;
+    case "cancel":  return `Cancelled LocalLasseCash trade #${f[0]}`;
+    case "destroy": return `Destroyed stuck LocalLasseCash trade #${f[0]}`;
+    case "rate":    return `Rated LocalLasseCash trade #${f[0]}: ${f[1]} of 7 stars`;
+    case "set_fee": return `LocalLasseCash fee set to ${Number(f[0]) / 100}%`;
+    case "flush_fees": return "Handed LocalLasseCash fees to the reward pools";
+  }
+  return "";
+}
+
 export function describeCall(action: string, payload: string, contract?: string): string {
   const f = payload.split("|");
 
@@ -125,9 +164,16 @@ export function describeCall(action: string, payload: string, contract?: string)
         const spenderIsCore = j.spender.replace(/^contract:/, "").startsWith("vsc1Be4TTjU");
         return isBtc && contract !== undefined
           ? `Allowed MAGI's swap contract to draw ${amount} BTC`
-          : `Allowed ${spenderIsCore ? "the LASSECASH pool" : "MAGI's swap contract"} to draw ${lc(amount, 2)} LASSECASH`;
+          : `Allowed ${spenderIsCore ? "the LASSECASH pool"
+              : j.spender.replace(/^contract:/, "") === LOCALLASSECASH ? "LocalLasseCash"
+              : "MAGI's swap contract"} to draw ${lc(amount, 2)} LASSECASH`;
       }
     } catch { /* not JSON after all: fall through to the cases below */ }
+  }
+
+  if (contract === LOCALLASSECASH) {
+    const d = describeLocal(action, f);
+    if (d) return d;
   }
 
   switch (action) {
