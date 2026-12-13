@@ -15,7 +15,7 @@
 import type { PageServerLoad } from "./$types";
 import { listPosts, getContent, CONTENT_CACHE } from "$lib/server/content.js";
 import { bareName, postPath } from "$lib/site.js";
-import { excerpt } from "$lib/markdown.js";
+import { coverImages, excerpt } from "$lib/markdown.js";
 
 /**
  * ⚠️ THE SAME TIME LIMIT AS THE FEED (found 2026-11-09). Lasse's own profile
@@ -70,6 +70,8 @@ async function profileLoad(
         permlink: p.permlink,
         title: c?.title || p.title || p.permlink,
         summary: p.summary || excerpt(c?.body ?? p.body_excerpt ?? "", 200),
+        /** Small thumbnail candidates, best first; the page skips dead ones. */
+        covers: coverImages(p.body_excerpt || c?.body || "").slice(0, 3),
         created: p.created_time,
         window: p.window,
         path: postPath(p.author, p.permlink),

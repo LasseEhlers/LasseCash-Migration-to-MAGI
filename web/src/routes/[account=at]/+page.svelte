@@ -23,7 +23,8 @@
   import Hbd from "$lib/Hbd.svelte";
   import { lcToHbd, reservesAt, toBaseUnitArg, type AccountView, type Amount, type PoolTrade, type PostView } from "$api/index.js";
   import { postPath } from "$lib/site.js";
-  import { excerpt } from "$lib/markdown.js";
+  import { coverImages, excerpt } from "$lib/markdown.js";
+  import { SvelteSet } from "svelte/reactivity";
   import type { PageData } from "./$types";
 
   let { data }: { data: PageData } = $props();
@@ -73,11 +74,19 @@
           permlink: p.permlink,
           title: p.title || p.permlink,
           summary: p.summary || excerpt(p.body_excerpt ?? "", 200),
+          covers: coverImages(p.body_excerpt ?? "").slice(0, 3),
           created: p.created_time,
           window: p.window,
           path: postPath(p.author, p.permlink),
         })),
   );
+  /** Thumbnails that failed to load here; a post falls through to its next. */
+  const deadCovers = new SvelteSet<string>();
+  function thumb(p: { covers?: string[] }) {
+    return (p.covers ?? []).find((u) => !deadCovers.has(u)) ?? null;
+  }
+  /** Hive's image proxy shrinks a cover to thumbnail size (2x for sharp screens). */
+  const small = (u: string) => `https://images.hive.blog/192x128/${u}`;
   async function loadPaid() {
     const settled = money.filter((p) => p.paid_out);
     if (!settled.length) return;
@@ -185,6 +194,10 @@
         {/if}
         {#if isMe}<span class="pill info">you</span>{/if}
       </div>
+      <nav class="jump">
+        <a class="btn" href="#positions">Mints</a>
+        <a class="btn" href="#posts">Posts</a>
+      </nav>
     </div>
 
     <div class="hero">
@@ -228,7 +241,7 @@
   <!-- Every mint and pool position, each linking to its own card. Finished
        ones stay listed: a settled result is part of the account's record. -->
   {#if view && (view.mints.length || view.tranches.length)}
-    <section class="panel positions">
+    <section class="panel positions" id="positions">
       <h2>Positions</h2>
       <ul>
         {#each (allMints ? mintList : mintList.slice(0, SHOW)) as m (m.id)}
@@ -254,7 +267,7 @@
     </section>
   {/if}
 
-  <section class="panel">
+  <section class="panel" id="posts">
     <h2>Posts</h2>
     <!-- Discovery walks the whole contract history since launch (2026-10-03:
          the old 31-day horizon dropped launch-week posts). The list is
@@ -270,7 +283,14 @@
       <ul class="posts">
         {#each (allPosts ? shown : shown.slice(0, SHOW_POSTS)) as p (p.permlink)}
           {@const m = rewards.get(p.permlink)}
-          <li>
+          {@const img = thumb(p)}
+          <li class:hasthumb={!!img}>
+            {#if img}
+              <a class="pthumb" href={p.path} tabindex="-1" aria-hidden="true">
+                <img src={small(img)} alt="" loading="lazy" onerror={() => deadCovers.add(img)} />
+              </a>
+            {/if}
+            <div class="pbody">
             <a href={p.path}>
               <span class="pill {p.window === 'deep' ? 'info' : 'warn'}">{p.window}</span>
               <span class="title">{p.title}</span>
@@ -303,6 +323,7 @@
             {#if p.summary}
               <p class="blurb">{p.summary}</p>
             {/if}
+            </div>
           </li>
         {/each}
       </ul>
@@ -346,6 +367,22 @@
   .posts li:last-child { border-bottom: 0; padding-bottom: 0; }
   .posts a { display: flex; align-items: baseline; gap: 0.5rem; flex-wrap: wrap; }
   .posts a:hover .title { color: var(--gold); }
+  .posts li.hasthumb { display: flex; gap: 0.9rem; align-items: flex-start; }
+  .pbody { flex: 1 1 auto; min-width: 0; }
+  .pthumb {
+    flex: 0 0 96px; height: 64px; border-radius: 4px; overflow: hidden;
+    background: #05070a; border: 1px solid var(--line-soft);
+  }
+  .pthumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  @media (max-width: 560px) { .pthumb { flex-basis: 72px; height: 48px; } }
+  .jump { display: flex; gap: 0.5rem; margin-top: 0.7rem; }
+  .jump .btn {
+    font-family: var(--mono); font-size: var(--t-tiny); font-weight: 600; letter-spacing: 0.06em;
+    text-transform: uppercase; text-decoration: none; color: var(--dim);
+    border: 1px solid var(--line); border-radius: var(--r-sm); padding: 0.3rem 0.8rem;
+  }
+  .jump .btn:hover { color: var(--cyan); border-color: var(--cyan); background: rgba(46, 230, 214, 0.06); }
+  #positions, #posts { scroll-margin-top: 90px; }
   .title { font-weight: 700; font-size: var(--t-lg); line-height: 1.35; }
   .line {
     display: flex; gap: 0.7rem; flex-wrap: wrap; align-items: center;
