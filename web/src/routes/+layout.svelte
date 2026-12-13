@@ -74,62 +74,6 @@
   }
 
   /**
-   * The day-30 note. Every migration position is a 30-day mint from the same
-   * genesis, so until 30 September almost nothing is liquid, the pool is thin
-   * and the yield figures are extreme because very few L-Shares exist. A
-   * visitor who does not know that reads the numbers as broken or as a scam.
-   *
-   * Lasse's framing, and it is the right one: the 30 days are not a slow
-   * start to apologise for, they are the migration mechanism working. The
-   * duration was chosen (2026-08-21) so that everyone becomes liquid on the
-   * same day and re-decides, rather than the founder holding unchosen shares
-   * for six months.
-   *
-   * It states MECHANICS, not a forecast. "Everything will look more
-   * attractive" and "mints expected to pay a lot" are predictions about a
-   * price; a protocol that puts those on every page is doing something other
-   * than explaining itself, and a reader who checks the figures afterwards
-   * would be right to hold it against us. The facts are the better argument.
-   *
-   * Disappears by itself once the cliff has passed — nothing to remember to
-   * remove.
-   */
-  let dismissedDay30 = $state(false);
-  const CLIFF_DAY = 30;
-  /**
-   * ⚠️ MATURING AND BEING CLAIMABLE ARE A DAY APART, and this used to hide the
-   * note in between. A mint's yield is read from the checkpoint written when
-   * its maturity DAY CLOSES, so positions that matured at the start of day 30
-   * cannot be claimed until day 31 begins — a full 24 hours during which every
-   * holder sees "claimable when today closes" on their card. Hiding the
-   * explanation exactly then left them with the question and no answer.
-   * Found 2026-10-01, the same off-by-one that put the wrong date in the
-   * memo to 35 holders and in that day's video.
-   */
-  const chainDay = $derived.by(() => {
-    const g = chain.info?.genesis_height ?? 0;
-    const h = chain.info?.height ?? 0;
-    return g && h ? (h - g) / 28_800 : null;
-  });
-  /** True once claims are actually open — day 30 closed, not merely reached. */
-  const day30Passed = $derived(chainDay === null || chainDay >= CLIFF_DAY + 1);
-  /** The in-between day: matured, not yet claimable. */
-  const cliffToday = $derived(chainDay !== null && chainDay >= CLIFF_DAY && chainDay < CLIFF_DAY + 1);
-  const showDay30 = $derived(WALLET_MODE && !dismissedDay30 && !day30Passed);
-  /**
-   * Dismissal LAPSES after three days, it is not permanent.
-   *
-   * The note explains why every figure on the site looks the way it does, and
-   * it only exists until 30 September. A permanent dismissal means someone who
-   * closes it on day 8 never sees it again while it is still the explanation
-   * for everything they are reading; showing it every visit is nagging. Three
-   * days is quiet enough to respect the click and short enough that the note
-   * is on screen again as the cliff approaches. Lasse asked 2026-09-08 after
-   * dismissing it and finding no way back.
-   */
-  const DAY30_SNOOZE_MS = 3 * 24 * 60 * 60 * 1000;
-
-  /**
    * The Feed is the least finished part of the site, and a visitor cannot tell
    * "unfinished frontend" from "broken money" by looking. So say it plainly:
    * the payouts settle on chain and are proven, the page around them is not
@@ -137,11 +81,6 @@
    * is respected, but a temporary notice that never comes back is a notice
    * nobody sees when it matters. Delete this block when the Feed is done.
    */
-  function dismissDay30() {
-    dismissedDay30 = true;
-    try { localStorage.setItem("lc_day30_note", String(Date.now())); } catch { /* fine */ }
-  }
-
   /**
    * How long the current confirmation has waited. A counter, not a promise:
    * MAGI blocks every 30 s and a transaction usually lands in 30–90 s, but
@@ -159,12 +98,6 @@
 
   onMount(async () => {
     try { showMobileNote = !localStorage.getItem("lc_mobile_note"); } catch { showMobileNote = true; }
-    try {
-      const at = Number(localStorage.getItem("lc_day30_note") || 0);
-      // A pre-existing "1" from the first build parses to 1 ms since epoch,
-      // which is long lapsed — so those browsers simply see it once more.
-      dismissedDay30 = at > 0 && Date.now() - at < DAY30_SNOOZE_MS;
-    } catch { /* fine */ }
     document.addEventListener("input", decimalComma, true);
     hbdPref.restore();
     await chain.init();
@@ -264,30 +197,6 @@
     </div>
   {/if}
 
-  {#if showDay30}
-    <div class="day30" role="note">
-      <span>
-        {#if cliffToday}
-          <strong>Every migration mint has matured.</strong>
-          They become claimable when the chain's day 30 <em>closes</em>, about
-          24 hours after it began — your card says "claimable when today closes"
-          until then. That wait is deliberate: every claim then reads the same
-          figure, so claiming early costs nothing and waiting gains nothing.
-          Nothing is at risk — grace runs to 29 December.
-          <a href="/about">How it works</a>
-        {:else}
-          <strong>The first 30 days are the migration itself, by design.</strong>
-          Every snapshot position is a 30-day mint, so little is liquid and
-          the pool yield looks high. On <strong>30 September</strong> they all
-          mature at once — that is where price discovery becomes effective. A 100%
-          free-market product.
-          <a href="/about">How it works</a>
-        {/if}
-      </span>
-      <button class="day30-dismiss" onclick={dismissDay30} aria-label="dismiss">×</button>
-    </div>
-  {/if}
-
   {#if chain.confirming}
     <div class="confirming" role="status">
       <span class="dot"></span>
@@ -344,33 +253,6 @@
   /* Rendered always, SHOWN only at phone width — the media query is the
      switch, so no user-agent sniffing and no JS resize listener. Cyan
      machine chrome, not red: nothing is broken, it is a status report. */
-  .day30 {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.75rem;
-    padding: 0.6rem 1rem;
-    border-bottom: 1px solid color-mix(in srgb, var(--gold) 28%, transparent);
-    background: color-mix(in srgb, var(--gold) 7%, var(--panel));
-    color: var(--fg);
-    font-size: 0.9rem;
-    line-height: 1.45;
-  }
-  .day30 strong { color: var(--gold); }
-  .day30 a { color: var(--gold); }
-  /* Third in the stack, so it carries no top border either and sits dimmer
-     than the two above it: it explains a second of waiting, not money. */
-  .day30-dismiss {
-    margin-left: auto;
-    background: none;
-    border: 0;
-    color: var(--dim);
-    font-size: 1.1rem;
-    line-height: 1;
-    cursor: pointer;
-    padding: 0 0.25rem;
-  }
-  .day30-dismiss:hover { color: var(--fg); }
-
   .mobile-note { display: none; }
   @media (max-width: 700px) {
     .mobile-note {
