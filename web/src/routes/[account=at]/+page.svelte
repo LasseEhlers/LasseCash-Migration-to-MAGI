@@ -131,6 +131,21 @@
   /** Positions: what is still running first, newest first within each, 7 shown. */
   const SHOW = 7;
   let allMints = $state(false);
+  // Tabs (Lasse, 2026-12-13): Posts by default, Mints shows only positions.
+  // The hash keeps a tab linkable (#mints) and survives a reload; more tabs
+  // can join this list later.
+  type Tab = "posts" | "mints";
+  let tab = $state<Tab>("posts");
+  function pick(t: Tab) {
+    tab = t;
+    history.replaceState(history.state, "", t === "posts" ? location.pathname + location.search : "#mints");
+  }
+  $effect(() => {
+    const read = () => { tab = location.hash === "#mints" || location.hash === "#positions" ? "mints" : "posts"; };
+    read();
+    addEventListener("hashchange", read);
+    return () => removeEventListener("hashchange", read);
+  });
   let allLps = $state(false);
   const SHOW_POSTS = 20;
   let allPosts = $state(false);
@@ -194,9 +209,9 @@
         {/if}
         {#if isMe}<span class="pill info">you</span>{/if}
       </div>
-      <nav class="jump">
-        <a class="btn" href="#positions">Mints</a>
-        <a class="btn" href="#posts">Posts</a>
+      <nav class="tabs" aria-label="Profile sections">
+        <button class="tab" class:on={tab === "posts"} aria-pressed={tab === "posts"} onclick={() => pick("posts")}>Posts</button>
+        <button class="tab" class:on={tab === "mints"} aria-pressed={tab === "mints"} onclick={() => pick("mints")}>Mints</button>
       </nav>
     </div>
 
@@ -240,7 +255,10 @@
 
   <!-- Every mint and pool position, each linking to its own card. Finished
        ones stay listed: a settled result is part of the account's record. -->
-  {#if view && (view.mints.length || view.tranches.length)}
+  {#if tab === "mints" && view && !(view.mints.length || view.tranches.length)}
+    <section class="panel"><h2>Positions</h2><p class="dim">No mints or pool positions yet.</p></section>
+  {/if}
+  {#if tab === "mints" && view && (view.mints.length || view.tranches.length)}
     <section class="panel positions" id="positions">
       <h2>Positions</h2>
       <ul>
@@ -267,6 +285,7 @@
     </section>
   {/if}
 
+  {#if tab === "posts"}
   <section class="panel" id="posts">
     <h2>Posts</h2>
     <!-- Discovery walks the whole contract history since launch (2026-10-03:
@@ -334,6 +353,7 @@
       {/if}
     {/if}
   </section>
+  {/if}
 </div>
 
 <style>
@@ -375,13 +395,14 @@
   }
   .pthumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
   @media (max-width: 560px) { .pthumb { flex-basis: 72px; height: 48px; } }
-  .jump { display: flex; gap: 0.5rem; margin-top: 0.7rem; }
-  .jump .btn {
-    font-family: var(--mono); font-size: var(--t-tiny); font-weight: 600; letter-spacing: 0.06em;
-    text-transform: uppercase; text-decoration: none; color: var(--dim);
-    border: 1px solid var(--line); border-radius: var(--r-sm); padding: 0.3rem 0.8rem;
+  .tabs { display: flex; gap: 0.6rem; margin-top: 0.9rem; }
+  .tab {
+    font-family: var(--mono); font-size: var(--t-sm); font-weight: 700; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--dim); background: transparent; cursor: pointer;
+    border: 1px solid var(--line); border-radius: var(--r-sm); padding: 0.55rem 1.4rem;
   }
-  .jump .btn:hover { color: var(--cyan); border-color: var(--cyan); background: rgba(46, 230, 214, 0.06); }
+  .tab:hover { color: var(--cyan); border-color: var(--cyan); background: rgba(46, 230, 214, 0.06); }
+  .tab.on { color: var(--gold); border-color: var(--gold); background: rgba(212, 175, 55, 0.08); }
   #positions, #posts { scroll-margin-top: 90px; }
   .title { font-weight: 700; font-size: var(--t-lg); line-height: 1.35; }
   .line {
