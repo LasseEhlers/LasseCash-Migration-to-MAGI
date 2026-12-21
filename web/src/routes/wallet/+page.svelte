@@ -679,11 +679,11 @@
                stop. Lightning and card onramps are deliberately NOT featured:
                a Keepsats balance is custodial and a CEX takes your identity,
                and neither belongs on a page whose whole argument is that
-               nobody holds your funds. Altera offers them; that is Altera's
+               nobody holds your funds. OsaSwap offers them; that is OsaSwap's
                call to make, not ours to advertise. -->
           <p class="note">
             <b>Getting BTC in</b> needs a deposit address MAGI issues through a service we
-            do not run — <a href="https://alterawallet.com/deposit" target="_blank" rel="noopener">Altera handles that</a>.
+            do not run — <a href="https://osaswap.com/deposit" target="_blank" rel="noopener">OsaSwap (formerly Altera) handles that</a>.
             Once it is on MAGI, everything here works on it.
           </p>
         </div>
@@ -741,7 +741,8 @@
       {/if}
       <p class="note">
         <b>Want BTC?</b> Sell LASSECASH for HBD here, then swap HBD for BTC on
-        <a href="https://alterawallet.com/swap" target="_blank" rel="noopener">Altera</a>.
+        <a href="https://osaswap.com" target="_blank" rel="noopener">OsaSwap</a> (formerly Altera).
+        To find LASSECASH there, tick <b>Advanced</b> and choose <b>Magi</b>.
         Both legs are on-chain swaps you sign yourself — nobody takes custody of your funds
         at any point, and no account or permission is granted to anyone.
       </p>

@@ -59,7 +59,8 @@ disagree with this list, this list is current.
   held on MAGI adds 1,000 credits per HBD. The HBD is not spent and can be
   withdrawn; used credits refill over five days.
 - **Where it trades:** the LASSECASH:HBD pool on lassecash.com/pool and a
-  second pool on Altera, MAGI's DEX. Not on any centralized exchange, and not
+  second pool on OsaSwap (formerly Altera), MAGI's DEX; there, tick Advanced
+  and choose Magi to find LASSECASH. Not on any centralized exchange, and not
   yet listed on CoinMarketCap or CoinGecko: they list on trading volume, and
   trading is steady but still small. A price site showing zero, or a Hive-Engine price,
   is showing the dead token. The live price is at lassecash.com/api/market/tickers.
