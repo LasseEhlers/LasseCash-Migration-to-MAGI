@@ -742,7 +742,6 @@
       <p class="note">
         <b>Want BTC?</b> Sell LASSECASH for HBD here, then swap HBD for BTC on
         <a href="https://osaswap.com" target="_blank" rel="noopener">OsaSwap</a> (formerly Altera).
-        To find LASSECASH there, tick <b>Advanced</b> and choose <b>Magi</b>.
         Both legs are on-chain swaps you sign yourself — nobody takes custody of your funds
         at any point, and no account or permission is granted to anyone.
       </p>
