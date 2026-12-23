@@ -774,7 +774,17 @@ matches destinations as `DEST` (escapes included) and runs `unescapeDest()`
 before `safeUrl()`, which additionally rejects any backslash; the indexer's
 `firstImage()` applies the same rule. Both renderers must keep agreeing.
 
-## A MINT COSTS ~7,000 RC — measured 2026-11-09 (5,850 on 2026-10-04)
+## A MINT COSTS ~5,300 RC — re-measured 2026-12-23 (7,000 on 2026-11-09)
+
+**MAGI CUT STORAGE COSTS IN EARLY DECEMBER** (lordbutterfly in Discord, 23
+Dec: "mostly swaps and transfers"). rc-watch failed every week from 7 Dec and
+nobody looked. Measured 23 Dec: first vote 1,275 (was ~3,000), re-vote 1,165,
+post 1,594, buy 528, sell 1,157, send 1,644 (was 2,930), add liquidity 1,565
+(was 2,800), mint 5,294. A first vote now costs about the same as a changed
+one; 10,000 free credits buy about seven. PUBLISHED, the Start page and
+RcNote (LOW 9,300 -> 6,900) updated the same day. The history below is kept.
+
+### (history) A MINT COSTS ~7,000 RC — measured 2026-11-09
 
 Simulated on production for @lasseehlers: `increaseAllowance` 369 RC +
 `mint` 5,475 RC (547M gas) on 4 Oct; 7,160 with the allowance on 9 Nov. The

@@ -24,11 +24,11 @@
    */
   import { chain } from "$lib/chain.svelte.js";
 
-  /** A mint is ~7,160 credits with its allowance (measured 2026-11-09; it was
-   *  ~5,850 on 2026-10-04) and the site keeps a 30% margin, so it needs ~9,300
-   *  free; a claim ~9,500; a first vote ~3,000. Below this the most common
-   *  action is refused, which is the moment to say something. */
-  const LOW = 9_300;
+  /** A mint is ~5,300 credits with its allowance (measured 2026-12-23, after
+   *  MAGI cut storage costs; ~7,160 on 2026-11-09) and the site keeps a 30%
+   *  margin, so it needs ~6,900 free; a first vote ~1,300. Below this the most
+   *  common heavy action is refused, which is the moment to say something. */
+  const LOW = 6_900;
   /** Capacity with no HBD deposited: the free allowance and nothing else. */
   const FREE_ONLY = 10_000;
 
@@ -43,8 +43,8 @@
        @cinqowy failed four mints without ever seeing a warning). -->
   <div class="rcnote">
     <strong>MAGI can't show your action credits yet.</strong>
-    Accounts that have never held HBD on MAGI only have the free credits, which are
-    not enough for a mint.
+    Accounts that have never held HBD on MAGI only have the 10,000 free credits,
+    and the site cannot see how many of them are left.
     <span class="fix">
       Deposit a few <strong>HBD on MAGI</strong> — about 5 is plenty: each 1 HBD adds 1,000
       credits, it is <strong>collateral, not a fee</strong>, and it makes your credits visible.

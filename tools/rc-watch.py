@@ -35,16 +35,18 @@ WHO = os.environ.get("RC_WATCH_ACCOUNT", "hive:lasseehlers")
 TOLERANCE = 0.25
 
 # The figures the site publishes, total credits per action (allowance included
-# where the action needs one). Measured on production 2026-10-04.
+# where the action needs one). Re-measured on production 2026-12-23, after
+# MAGI cut storage costs in early December (send, liquidity and a first vote
+# fell 44-57%; the job had been failing since 7 Dec).
 PUBLISHED = {
-    "vote": 3_000,     # a FIRST vote on a post
-    "revote": 1_250,   # changing the weight of an existing vote
-    "post": 1_750,
-    "sell": 1_220,
-    "buy": 520,
-    "send": 2_930,
-    "add_liquidity": 2_800,
-    "mint": 7_000,
+    "vote": 1_300,     # a FIRST vote on a post
+    "revote": 1_200,   # changing the weight of an existing vote
+    "post": 1_600,
+    "sell": 1_150,
+    "buy": 530,
+    "send": 1_650,
+    "add_liquidity": 1_550,
+    "mint": 5_300,
 }
 
 
