@@ -44,6 +44,9 @@ function units(raw: string | undefined): string {
 /** Pool history is walked to its beginning; 100 per request, so this is 50 requests at most. */
 const POOL_HISTORY_LIMIT = 5000;
 
+/** How long a payout handed to a transaction is held back from the next one. */
+const PayoutInFlightMs = 10 * 60_000;
+
 export class LasseCashClient {
   readonly backend: Backend;
   #signer: Signer | undefined;
@@ -849,18 +852,34 @@ export class LasseCashClient {
    * anyone uses the site, settlement rides on what they were doing anyway.
    */
   #payable = new Map<string, { author: string; permlink: string }>();
+  /**
+   * Payouts already handed to a transaction, by the time they were sent. Found
+   * live 26 Dec 2026: a comment carried two payouts, and a vote signed seconds
+   * later — before the comment confirmed and before the feed re-read — carried
+   * the SAME two. The chain refused them as already paid, and one refused call
+   * aborts the whole transaction, so the vote was lost while its bundled Hive
+   * vote landed. A sent payout is not offered again for PayoutInFlightMs; if
+   * its transaction failed, it simply comes back after that.
+   */
+  #sentPayouts = new Map<string, number>();
   notePayable(posts: { author: string; permlink: string; payable: boolean; paid_out: boolean }[]): void {
+    const now = Date.now();
     for (const p of posts) {
       const k = `${p.author}/${p.permlink}`;
-      if (p.payable && !p.paid_out) this.#payable.set(k, { author: p.author, permlink: p.permlink });
+      const sent = this.#sentPayouts.get(k);
+      if (sent !== undefined && now - sent >= PayoutInFlightMs) this.#sentPayouts.delete(k);
+      if (p.payable && !p.paid_out && !this.#sentPayouts.has(k)) this.#payable.set(k, { author: p.author, permlink: p.permlink });
       else this.#payable.delete(k);
     }
   }
   #settlements(): { entrypoint: string; args: string }[] {
     const out: { entrypoint: string; args: string }[] = [];
-    for (const p of this.#payable.values()) {
+    const now = Date.now();
+    for (const [k, p] of this.#payable) {
       if (out.length >= MaxSideCalls) break;
       out.push({ entrypoint: Entrypoint.Payout, args: args(p.author, p.permlink) });
+      this.#payable.delete(k);
+      this.#sentPayouts.set(k, now);
     }
     return out;
   }
