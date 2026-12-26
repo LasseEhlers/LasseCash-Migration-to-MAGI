@@ -167,7 +167,7 @@
         class="ghost small"
         onclick={arm}
         disabled={chain.busy}
-        title={`Good Accounting — tax planning. Extends the grace period after maturity from ${grace} days to 3 years, so you can choose which tax year to realise the payout in. Only you can arm it, and only during the ${grace}-day grace after maturity — once the bleed has started it is too late. The ordinary ${bleed}-day bleed still follows the extended grace.`}
+        title={`Good Accounting. Extends the grace period after maturity from ${grace} days to 3 years, so you can choose when to take the payout. Only you can arm it, and only during the ${grace}-day grace after maturity — once the bleed has started it is too late. The ordinary ${bleed}-day bleed still follows the extended grace.`}
       >Good Accounting</button>
     {/if}
     {#if confirming}
