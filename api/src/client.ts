@@ -522,8 +522,7 @@ export class LasseCashClient {
    * avoid losing their balance.
    */
   async transfer(to: string, amount: string, memo = ""): Promise<TxResult> {
-    const t = to.trim().replace(/^@/, "");
-    const dest = t.includes(":") ? t : `hive:${t}`;
+    const dest = qualifyAddress(to);
     // THE MEMO COSTS THE CONTRACT NOTHING. `transfer` reads argument 0 and 1
     // and ParseArgs simply splits on `|`, so a third field is ignored on
     // chain — no state written, no entrypoint changed, no update needed. It

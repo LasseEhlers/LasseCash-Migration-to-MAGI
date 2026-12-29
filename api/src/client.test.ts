@@ -351,3 +351,12 @@ test("a later burn does not change the snapshot figures", { skip: !up }, async (
   assert.equal(claimableAfter, claimableBefore,
     "the claimable row (snapshot_total - snapshot_burned) must not shrink on a post-genesis burn");
 });
+
+test("transfer lowercases Hive recipient names (Buzzer11 -> hive:buzzer11)", async () => {
+  const { qualifyAddress } = await import("./magi-pools.js");
+  assert.equal(qualifyAddress("Buzzer11"), "hive:buzzer11");
+  assert.equal(qualifyAddress("@Buzzer11"), "hive:buzzer11");
+  assert.equal(qualifyAddress("HIVE:Buzzer11"), "hive:buzzer11");
+  assert.equal(qualifyAddress(" hive:lasseehlers "), "hive:lasseehlers");
+  assert.equal(qualifyAddress("did:pkh:eip155:1:0xAbC"), "did:pkh:eip155:1:0xAbC");
+});

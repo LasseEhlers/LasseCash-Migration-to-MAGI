@@ -203,9 +203,15 @@ export function swapPayload(input: {
  * heading into a MAGI payload passes through here.
  */
 export function qualifyAddress(account: string): string {
-  const a = account.trim();
+  const a = account.trim().replace(/^@/, "");
   if (!a) return a;
-  return a.includes(":") ? a : `hive:${a}`;
+  // HIVE NAMES ARE ALWAYS LOWERCASE. A typed "Buzzer11" became the key
+  // hive:Buzzer11, which no signer can ever match: 10,000 LC sent that way on
+  // 2026-12-29 never reached hive:buzzer11. Lowercase the Hive part only;
+  // other namespaces (did:pkh:…) keep their case, it can be meaningful there.
+  if (!a.includes(":")) return `hive:${a.toLowerCase()}`;
+  if (/^hive:/i.test(a)) return `hive:${a.slice(5).toLowerCase()}`;
+  return a;
 }
 
 /**
