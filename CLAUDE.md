@@ -1132,6 +1132,23 @@ typing a username into a send box. It had five weeks left before becoming
 permanent for every client, with no warning and no recovery. Spend the time
 before 10 October USING it, not only building on it.
 
+### ⚠️ AN UPPERCASE NAME STRANDED 10,000 LC — FIXED 2026-12-29 (site only)
+
+Same family as the bare name, one letter wider. A wallet send to `Buzzer11`
+was qualified to `hive:Buzzer11` and CONFIRMED (tx `668ff6fc…`, 08:53).
+**Hive account names are always lowercase**, so no signer can ever be
+`hive:Buzzer11`: a simulated `balanceOf` shows exactly 10,000 LASSECASH
+there, unspendable forever. The resend to `hive:buzzer11` landed (tx
+`e80a4ffed273…`). No recovery, for the reason in the section above (Lasse rejected a recovery entrypoint).
+
+**Fix, website only (commit `3dcf9b8`):** `qualifyAddress()` in
+`api/src/magi-pools.ts` lowercases the Hive part and strips a leading `@`
+(`did:pkh:` addresses keep their case); `client.transfer` uses it; pinned by
+a test. **The contract still accepts `hive:` + uppercase** — its guard only
+checks for a `:`. Any other client can repeat this. Candidate for the next
+core update: refuse a `hive:` recipient that is not a valid lowercase Hive
+name.
+
 ## ⚠️ THERE IS ONLY ONE HIVE — testing publishes to production, 2026-09-01
 
 Lasse found a junk test post on the LIVE lassecash.com feed and reasonably
